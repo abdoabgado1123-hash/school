@@ -144,3 +144,35 @@ th, .group-box, .ghost { background:var(--soft); color:var(--brand); }
 @font-face { font-family:'Plex Arabic'; font-weight:700; font-display:swap; src:url('fonts/plex-latin-700.woff2') format('woff2'); unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122; }
 @font-face { font-family:'Plex Arabic'; font-weight:700; font-display:swap; src:url('fonts/plex-arabic-700.woff2') format('woff2'); unicode-range:U+0600-06FF, U+0750-077F, U+0870-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
 :root, body, button, input, select, textarea { font-family:'Plex Arabic', system-ui, sans-serif; }
+
+/* ===== قايمة أصغر بعرض كامل + شريط تفاعلي ===== */
+@media (max-width:800px) {
+  .sidebar, body .sidebar { width:min(250px,70vw); flex-direction:column; flex-wrap:nowrap; align-items:stretch; padding:12px 8px; gap:8px; }
+  .sidebar .sb-foot, .sidebar .sb-user { width:100%; }
+  .sidebar nav, .sidebar nav#nav { order:0; flex:1 1 0; width:100%; min-height:0; gap:3px; overflow-y:auto; }
+  .sidebar nav a, .sidebar nav a.active { width:100%; flex:1 0 44px; max-height:58px; min-height:44px; font-size:16px; padding:6px 12px; gap:12px; }
+  .sidebar nav a:active { transform:scale(.97); }
+
+  .fab { display:none !important; } /* زرار الحضور موجود في الشريط وفي كارت الحصة */
+  .bottom { right:8px; left:8px; bottom:max(8px,env(safe-area-inset-bottom)); height:58px; padding:0 14px; border-radius:20px; touch-action:none; user-select:none; -webkit-user-select:none; box-shadow:0 8px 24px rgba(43,29,107,.18); }
+  .bottom a { padding:0 0 6px; font-size:10.5px; -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none; }
+  .bottom a span, .bottom a.active span { height:26px; transition:transform .2s; }
+  .bottom a svg { width:22px; height:22px; }
+  .bottom a:active span { transform:scale(.7); }
+  .bottom a.active { animation:lift .4s ease; }
+  .bottom .notch { right:calc(14px + var(--i,0) * (100% - 28px) / 5); width:calc((100% - 28px) / 5); height:34px; }
+  .notch > svg { width:82px; height:34px; }
+  .notch b { width:46px; height:46px; top:-20px; }
+  .notch b svg { width:22px; height:22px; }
+  .notch b.pop { animation:pop .5s cubic-bezier(.3,1.6,.5,1); }
+  .notch b::after { content:''; position:absolute; inset:0; border-radius:50%; border:2px solid #9b6be6; opacity:0; }
+  .notch b.pop::after { animation:ring .6s ease-out; }
+  .bottom.drag .notch { transition:right .12s linear; }
+  .bottom.drag .notch b { transform:translateX(-50%) scale(1.15); }
+  .content, body.nav-collapsed .content { padding-bottom:90px; }
+  .toast { bottom:92px; }
+}
+@keyframes pop { 0% { transform:translateX(-50%) scale(.4) rotate(-40deg); } 100% { transform:translateX(-50%) scale(1) rotate(0); } }
+@keyframes ring { 0% { opacity:.8; transform:scale(1); } 100% { opacity:0; transform:scale(1.7); } }
+@keyframes lift { 0% { transform:translateY(5px); } 60% { transform:translateY(-3px); } 100% { transform:none; } }
+@media (prefers-reduced-motion:reduce) { .bottom *, .bottom *::after { animation:none !important; transition:none !important; } }

@@ -88,10 +88,47 @@
       + items.map(([k, label, icon]) => `<a href="#/${k}"><span>${icon}</span>${label}</a>`).join('');
     const i = items.findIndex(x => x[0] === (page === 'class' ? 'attendance' : page));
     bar.classList.toggle('none', i < 0);
-    if (i >= 0) { bar.style.setProperty('--i', i); bar.querySelector('.notch b').innerHTML = items[i][2]; }
+    if (i >= 0 && bar.dataset.i !== String(i)) { bar.dataset.i = i; place(i); }
+    else if (i >= 0) bar.style.setProperty('--i', i);
     bar.querySelectorAll('a').forEach((a, n) => a.classList.toggle('active', n === i));
     document.body.dataset.page = page;
   }
+  // يحط الدايرة على العنصر i ويشغّل الحركة
+  function place(i) {
+    const bar = $('.bottom'), ball = bar.querySelector('.notch b');
+    bar.style.setProperty('--i', i);
+    ball.innerHTML = items[i][2];
+    ball.classList.remove('pop'); void ball.offsetWidth; ball.classList.add('pop');
+  }
+  // اسحب صباعك على الشريط والدايرة تمشي معاه، وسيبه يفتح الصفحة
+  const bar = $('.bottom');
+  let drag = null;
+  const under = e => {
+    const links = [...bar.querySelectorAll('a')];
+    let best = 0, dist = Infinity;
+    links.forEach((a, n) => { const r = a.getBoundingClientRect(), d = Math.abs(e.clientX - (r.left + r.width / 2)); if (d < dist) { dist = d; best = n; } });
+    return best;
+  };
+  bar.addEventListener('pointerdown', e => { drag = { x: e.clientX, i: under(e), moved: false }; });
+  bar.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.moved && Math.abs(e.clientX - drag.x) < 10) return;
+    if (!drag.moved) { drag.moved = true; bar.setPointerCapture(e.pointerId); bar.classList.add('drag'); bar.classList.remove('none'); }
+    const i = under(e);
+    if (i !== drag.i) { drag.i = i; place(i); navigator.vibrate?.(8); }
+  });
+  const end = e => {
+    if (!drag) return;
+    const { moved, i } = drag; drag = null;
+    bar.classList.remove('drag');
+    if (moved && e.type === 'pointerup') { place(i); bar.dataset.i = i; location.hash = '#/' + items[i][0]; }
+    else if (moved) { delete bar.dataset.i; chrome(); }
+  };
+  bar.addEventListener('dragstart', e => e.preventDefault());
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+  bar.addEventListener('click', e => { if (e.target.closest('a')) navigator.vibrate?.(12); });
+
   window.addEventListener('hashchange', chrome);
   new MutationObserver(chrome).observe($('#nav'), { childList: true });
 
