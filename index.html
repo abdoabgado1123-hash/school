@@ -1245,9 +1245,11 @@ VIEWS.settings = async (args) => {
       </div>
     </form>`).join('')}`;
   }
+  if (args[0] === 'users') return usersView();
   return `
   <header class="page-head"><h1>الإعدادات</h1></header>
   <section class="card">
+    <a class="row link" href="#/settings/users"><span class="ico">👤</span><div><b>المستخدمين</b><br><span class="muted">إنشاء حسابات وتغيير كلمة السر</span></div></a>
     <a class="row link" href="#/settings/whatsapp"><span class="ico">💬</span><div><b>WhatsApp</b><br><span class="muted">تعديل نص رسائل الواتساب وأماكن الزراير</span></div></a>
   </section>`;
 };
@@ -1281,6 +1283,53 @@ CHANGE.assignGroup = async (el) => {
   const { error } = await sb.from('students').update({ group_id: el.value || null }).eq('id', el.dataset.sid);
   if (error) return fail(error);
   toast('اتحدّث فريق الطالب'); route();
+};
+
+/* ---------- المستخدمين ---------- */
+const ROLES = { student: 'طالب', parent: 'ولي أمر', teacher: 'مدرس' };
+async function usersApi(body) {
+  const { data, error } = await sb.functions.invoke('smooth-responder', { body });
+  if (error) throw new Error('خدمة المستخدمين مش شغالة، اتأكد إن smooth-responder اتعملها Deploy في Supabase');
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+async function usersView() {
+  const { users } = await usersApi({ action: 'list' });
+  return `
+  <header class="page-head"><h1>المستخدمين</h1><a href="#/settings" class="ghost small">رجوع</a></header>
+  <section class="card"><h2>مستخدم جديد</h2>
+    <form data-form="newUser" class="form-grid">
+      <label>الاسم<input name="name" required></label>
+      <label>الإيميل<input name="email" type="email" required autocomplete="off" placeholder="ahmed@school.com"></label>
+      <label>كلمة السر<input name="password" required minlength="6" autocomplete="off"></label>
+      <label>النوع<select name="role">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <div class="actions"><button class="btn" type="submit">إنشاء الحساب</button></div>
+    </form>
+  </section>
+  <section class="card">${table(['الاسم', 'الإيميل', 'النوع', 'إجراءات'], users.map(u => [
+    esc(u.name || '—'), esc(u.email), ROLES[u.role] || '—',
+    `<div class="actions-inline">
+      <button class="ghost small" type="button" data-act="userPassword" data-id="${esc(u.id)}">كلمة سر جديدة</button>
+      ${u.id === me.id ? '' : `<button class="danger small" type="button" data-act="userDelete" data-id="${esc(u.id)}">حذف</button>`}
+    </div>`,
+  ]))}</section>`;
+}
+FORM.newUser = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  if (v.role === 'teacher' && !confirm('حساب المدرس بيشوف ويعدّل كل حاجة. متأكد؟')) return;
+  await usersApi({ action: 'create', ...v, name: v.name.trim(), email: v.email.trim() });
+  toast('اتعمل الحساب'); route();
+};
+ACT.userPassword = async (el) => {
+  const password = prompt('كلمة السر الجديدة (6 حروف على الأقل)');
+  if (!password) return;
+  try { await usersApi({ action: 'password', id: el.dataset.id, password }); toast('اتغيرت كلمة السر'); }
+  catch (e) { fail(e); }
+};
+ACT.userDelete = async (el) => {
+  if (!confirm('تحذف الحساب ده؟')) return;
+  try { await usersApi({ action: 'delete', id: el.dataset.id }); toast('اتحذف الحساب'); route(); }
+  catch (e) { fail(e); }
 };
 
 /* ---------- wiring ---------- */
