@@ -115,7 +115,11 @@ async function route() {
 
   document.body.classList.remove('nav-open');
   const cur = NAV.find(n => n[0] === page);
-  $('#tbTitle').textContent = cur ? cur[1] : '';
+  const nm = (me.full_name || '').split('@')[0] || 'مستخدم';
+  const hr = new Date().getHours();
+  $('#greet').textContent = hr < 12 ? 'صباح الخير' : hr < 18 ? 'مساء النور' : 'مساء الخير';
+  $('#tbName').textContent = nm;
+  $('#tbAvatar').textContent = nm.charAt(0).toUpperCase();
   $('#nav').innerHTML = me.role === 'teacher'
     ? NAV.map(([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span class="ico">${icon}</span><span>${label}</span></a>`).join('')
     : '';
@@ -485,7 +489,7 @@ async function gradeReport(gid) {
 
 /* ---------- actions (buttons) ---------- */
 const ACT = {
-  toggleNav: () => document.body.classList.toggle('nav-open'),
+  toggleNav: () => document.body.classList.toggle(window.innerWidth > 800 ? 'nav-collapsed' : 'nav-open'),
   logout: () => sb.auth.signOut(),
   toggleAuth: () => document.querySelectorAll('.auth-form').forEach(f => f.classList.toggle('hidden')),
   print: () => window.print(),
