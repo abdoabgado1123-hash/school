@@ -146,14 +146,48 @@ async function route() {
 /* ---------- views ---------- */
 VIEWS.dashboard = async () => {
   const today = todayISO();
-  const [count, lessons, scores] = await Promise.all([
-    sb.from('students').select('id', { count: 'exact', head: true }),
-    sb.from('lessons').select('*, grade_levels(name)').eq('lesson_date', today).order('start_time'),
+  const now = new Date().toTimeString().slice(0, 5);
+  const [lessonsR, examsR, studentsR, groupsR, scoresR] = await Promise.all([
+    sb.from('lessons').select('*, grade_levels(name)').gte('lesson_date', today).order('lesson_date').order('start_time').limit(30),
+    sb.from('exams').select('*, grade_levels(name)').gte('exam_date', today).order('exam_date').limit(5),
+    sb.from('students').select('id, full_name, grade_level_id, group_id').order('full_name'),
+    sb.from('student_groups').select('*').order('name'),
     sb.from('scores').select('score, student_id, students(full_name, grade_levels(name)), exams(max_score)'),
   ]);
-  const studentCount = count.error ? 0 : count.count ?? 0;
-  const todays = check(lessons);
-  const allScores = check(scores);
+  const students = check(studentsR);
+  const groups = check(groupsR);
+  const exams = check(examsR);
+  const allScores = check(scoresR);
+  // الحصص اللي لسه ما خلصتش (لو مفيش وقت نهاية بنعتبرها لحد آخر ساعة البداية + ساعتين)
+  const endOf = l => (l.end_time || `${String(Math.min(23, Number((l.start_time || '23').slice(0, 2)) + 2)).padStart(2, '0')}:${(l.start_time || '23:59').slice(3, 5)}`).slice(0, 5);
+  const lessons = check(lessonsR).filter(l => l.lesson_date > today || endOf(l) > now);
+  const first = lessons[0];
+  const current = first ? lessons.filter(l => l.lesson_date === first.lesson_date && l.start_time === first.start_time) : [];
+  const time = l => esc(l.start_time?.slice(0, 5) || '') + (l.end_time ? ' - ' + esc(l.end_time.slice(0, 5)) : '');
+  const gradeName = id => GRADES.find(g => g.id === id)?.name || '';
+  const groupName = id => groups.find(g => g.id === id)?.name;
+
+  const groupBox = (title, list, open) => `<details class="group-box" ${open ? 'open' : ''}>
+    <summary><b>${esc(title)}</b><span class="muted">${list.length} طالب</span></summary>
+    ${list.length ? `<ol>${list.map(st => `<li>${esc(st.full_name)}</li>`).join('')}</ol>` : '<p class="muted">مفيش طلبة</p>'}
+  </details>`;
+
+  const lessonBox = l => {
+    let boxes;
+    if (l.group_id) {
+      boxes = [groupBox(groupName(l.group_id) || 'فريق', students.filter(st => st.group_id === l.group_id), true)];
+    } else {
+      const inGrade = x => !l.grade_level_id || x.grade_level_id === l.grade_level_id;
+      boxes = groups.filter(inGrade).map(g => groupBox(l.grade_level_id ? g.name : `${gradeName(g.grade_level_id)} - ${g.name}`,
+        students.filter(st => st.group_id === g.id), false));
+      const rest = students.filter(st => inGrade(st) && !st.group_id);
+      if (rest.length) boxes.push(groupBox('بدون فريق', rest, false));
+    }
+    const live = l.lesson_date === today && (l.start_time || '').slice(0, 5) <= now;
+    return `<p><b>${live ? '🟢 دلوقتي' : '⏰ الحصة الجاية'}</b> · ${l.lesson_date === today ? 'النهاردة' : esc(l.lesson_date)} · ${time(l)}<br>
+      ${esc(l.title)} <span class="muted">${esc(l.grade_levels?.name || 'كل الصفوف')}</span></p>
+      ${boxes.join('') || '<p class="muted">مفيش طلبة</p>'}`;
+  };
 
   const agg = new Map();
   for (const r of allScores) {
@@ -165,20 +199,24 @@ VIEWS.dashboard = async () => {
   const low = [...agg.values()].map(a => ({ ...a, avg: a.sum / a.n })).sort((a, b) => a.avg - b.avg).slice(0, 5);
 
   return `
-  <header class="page-head"><h1>لوحة التحكم</h1><span class="muted">${today}</span></header>
-  <div class="stats">
-    <div class="stat"><span>عدد الطلبة</span><strong>${studentCount}</strong></div>
-    <div class="stat"><span>حصص النهاردة</span><strong>${todays.length}</strong></div>
-  </div>
-  <section class="card"><h2>حصص النهاردة</h2>
-    ${todays.length ? todays.map(l => `<div class="row">
-      <b>${esc(l.start_time?.slice(0, 5) || '')}${l.end_time ? ' - ' + esc(l.end_time.slice(0, 5)) : ''}</b>
-      <span>${esc(l.title)}</span><span class="muted">${esc(l.grade_levels?.name || 'كل الصفوف')}</span></div>`).join('')
-      : '<p class="muted">مفيش حصص النهاردة</p>'}
+  <header class="page-head"><h1>الرئيسية</h1><span class="muted">${today}</span></header>
+  <section class="card"><h2>طلبة الحصة</h2>
+    ${current.length ? current.map(lessonBox).join('') : '<p class="muted">مفيش حصص جاية، <a href="#/schedule">ضيف ميعاد</a></p>'}
   </section>
-  <section class="card"><h2>أقل 5 طلبة في الدرجات (متوسط كل الامتحانات)</h2>
+  <div class="dash-grid">
+    <section class="card"><h2>📅 مواعيدي</h2>
+      ${lessons.slice(0, 6).map(l => `<div class="row"><b>${l.lesson_date === today ? 'النهاردة' : esc(l.lesson_date)}</b><span>${time(l)}</span>
+        <span class="muted">${esc(groupName(l.group_id) || l.grade_levels?.name || 'كل الصفوف')}</span></div>`).join('') || '<p class="muted">مفيش مواعيد</p>'}
+      <p><a href="#/schedule">كل المواعيد</a></p>
+    </section>
+    <section class="card"><h2>📝 الامتحانات الجاية</h2>
+      ${exams.map(x => `<a class="row link" href="#/scores/${x.id}"><b>${esc(x.title)}</b><span class="muted">${esc(x.grade_levels?.name)} · ${esc(x.exam_date)}</span></a>`).join('') || '<p class="muted">مفيش امتحانات جاية</p>'}
+      <p><a href="#/exams">كل الامتحانات</a></p>
+    </section>
+  </div>
+  <details class="card"><summary><b>أقل 5 طلبة في الدرجات</b></summary>
     ${table(['الطالب', 'الصف', 'المتوسط'], low.map(a => [esc(a.name), esc(a.grade), pct(a.avg)]))}
-  </section>`;
+  </details>`;
 };
 
 VIEWS.grades = async (args) => {
@@ -397,6 +435,8 @@ VIEWS.schedule = async () => {
   const from = addDays(todayISO(), -7);
   const lessons = check(await sb.from('lessons').select('*, grade_levels(name)')
     .gte('lesson_date', from).order('lesson_date').order('start_time'));
+  const groups = check(await sb.from('student_groups').select('*').order('name'));
+  const gName = id => groups.find(g => g.id === id)?.name;
   return `
   <header class="page-head"><h1>مواعيدي</h1></header>
   <section class="card"><h2>حصة جديدة</h2>
@@ -406,6 +446,7 @@ VIEWS.schedule = async () => {
       <label>من<input name="start_time" type="time" required></label>
       <label>إلى<input name="end_time" type="time"></label>
       <label>الصف<select name="grade_level_id">${gradeOptions('', true)}</select></label>
+      <label>الفريق<select name="group_id"><option value="">كل الفرق</option>${groups.map(g => `<option value="${esc(g.id)}">${esc((GRADES.find(x => x.id === g.grade_level_id)?.name || '') + ' - ' + g.name)}</option>`).join('')}</select></label>
       <label>ملاحظات<input name="notes"></label>
       <div class="actions"><button class="btn" type="submit">إضافة</button></div>
     </form>
@@ -414,7 +455,7 @@ VIEWS.schedule = async () => {
     esc(l.lesson_date),
     esc(l.start_time?.slice(0, 5) || '') + (l.end_time ? ' - ' + esc(l.end_time.slice(0, 5)) : ''),
     esc(l.title),
-    esc(l.grade_levels?.name || 'كل الصفوف'),
+    esc(l.grade_levels?.name || 'كل الصفوف') + (gName(l.group_id) ? ' - ' + esc(gName(l.group_id)) : ''),
     esc(l.notes || ''),
     `<button class="danger small" type="button" data-act="delLesson" data-id="${esc(l.id)}">حذف</button>`,
   ]))}</section>`;
@@ -672,12 +713,16 @@ const FORM = {
   },
   async lesson(f) {
     const v = new FormData(f);
+    // لو اختار فريق، الصف بيتحدد منه
+    const gid = v.get('group_id');
+    const group = gid ? check(await sb.from('student_groups').select('grade_level_id').eq('id', gid).single()) : null;
     const { error } = await sb.from('lessons').insert({
+      ...(group ? { group_id: gid } : {}),
       title: v.get('title').trim() || 'حصة',
       lesson_date: v.get('lesson_date'),
       start_time: v.get('start_time') || null,
       end_time: v.get('end_time') || null,
-      grade_level_id: v.get('grade_level_id') ? Number(v.get('grade_level_id')) : null,
+      grade_level_id: group ? group.grade_level_id : v.get('grade_level_id') ? Number(v.get('grade_level_id')) : null,
       notes: v.get('notes').trim() || null,
     });
     if (error) return fail(error);
