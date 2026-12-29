@@ -291,3 +291,8 @@ a { color: #0a4174; }
 .group-box[open] { border-color: #4e8ea2; }
 .auth { background: linear-gradient(160deg, #001d39, #0a4174 55%, #6ea2b3); }
 @media print { th { background: none; } }
+
+/* شاشة الحصة */
+button[data-c], form[data-c="add"] button { font: inherit; padding: 10px 16px; border-radius: 12px; border: 1px solid #c9d8e6; background: #fff; cursor: pointer; margin-top: 6px; }
+label.tick { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 8px 0; }
+label.tick input { width: 22px; height: 22px; margin: 0; flex: none; }
