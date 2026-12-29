@@ -272,7 +272,11 @@ VIEWS.attendance = async () => {
       <td><input type="time" name="in_${s.id}" value="${esc(e?.check_in?.slice(0, 5) || '')}"></td>
       <td><input type="time" name="out_${s.id}" value="${esc(e?.check_out?.slice(0, 5) || '')}"></td>
       <td>${pct(sm[s.id]?.attendance_pct)}</td>
-      <td>${e?.status === 'absent' ? waButton(s.id, s.parent_phone, 'absence', absentMsg, 'إبلاغ الغياب') : ''}</td>
+      <td><div class="actions-inline">
+        <button class="btn small" type="button" data-act="checkIn" data-sid="${s.id}" data-date="${date}">دخول الآن</button>
+        <button class="ghost small" type="button" data-act="checkOut" data-sid="${s.id}" data-date="${date}">انصراف الآن</button>
+        ${e?.status === 'absent' ? waButton(s.id, s.parent_phone, 'absence', absentMsg, 'إبلاغ الغياب') : ''}
+      </div></td>
     </tr>`;
   }).join('');
 
@@ -532,6 +536,29 @@ const ACT = {
     if (error) fail(error); else toast('اتفتح واتساب واتسجلت الرسالة');
   },
 };
+
+/* تسجيل الدخول والانصراف بالوقت الحالي */
+async function stamp(el, field) {
+  const { sid, date } = el.dataset;
+  const now = new Date().toTimeString().slice(0, 5);
+  const { data: ex, error: e1 } = await sb.from('attendance')
+    .select('id, status, check_in').eq('student_id', sid).eq('session_date', date).maybeSingle();
+  if (e1) return fail(e1);
+  if (field === 'check_in' && ex?.check_in) return toast('الطالب سجّل دخول قبل كده في اليوم ده');
+  if (ex) {
+    const patch = { [field]: now };
+    if (field === 'check_in' && ex.status === 'absent') patch.status = 'present';
+    const { error } = await sb.from('attendance').update(patch).eq('id', ex.id);
+    if (error) return fail(error);
+  } else {
+    const { error } = await sb.from('attendance').insert({ student_id: sid, session_date: date, status: 'present', [field]: now });
+    if (error) return fail(error);
+  }
+  toast(field === 'check_in' ? `تم تسجيل الدخول ${now}` : `تم تسجيل الانصراف ${now}`);
+  route();
+}
+ACT.checkIn = (el) => stamp(el, 'check_in');
+ACT.checkOut = (el) => stamp(el, 'check_out');
 
 /* ---------- forms ---------- */
 const FORM = {
