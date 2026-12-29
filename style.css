@@ -95,7 +95,7 @@ th { color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap
   position: relative; width: 300px; height: 300px; border-radius: 50%;
   background: var(--pink); display: grid; place-items: center;
 }
-.mascot { font-size: 150px; line-height: 1; animation: bob 3s ease-in-out infinite; }
+.mascot { width: 230px; height: auto; animation: bob 3s ease-in-out infinite; }
 .float { position: absolute; font-size: 34px; animation: bob 4s ease-in-out infinite; }
 .f1 { top: 18px; right: 22px; }
 .f2 { bottom: 26px; left: 18px; animation-delay: .6s; }
@@ -121,7 +121,7 @@ th { color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap
   .auth-wrap { flex-direction: column; min-height: auto; border-radius: 22px; }
   .auth-art { padding: 20px 0 0; }
   .blob { width: 180px; height: 180px; }
-  .mascot { font-size: 96px; }
+  .mascot { width: 130px; }
   .float { font-size: 24px; }
   .auth-panel { padding: 24px 20px 32px; }
   .auth-form h1 { font-size: 22px; }

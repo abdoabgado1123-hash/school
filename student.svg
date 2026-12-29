@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" role="img" aria-label="طالب بيقرأ كتاب">
+  <!-- الجسم -->
+  <path d="M92 300 C86 232 104 190 150 184 C196 190 214 232 208 300 Z" fill="#ffffff" stroke="#e3e7f0" stroke-width="3"/>
+  <!-- الراس -->
+  <circle cx="150" cy="120" r="54" fill="#f2c9a0"/>
+  <!-- الشعر من الجنبين -->
+  <path d="M96 118 C92 96 98 84 110 80 C104 92 104 104 108 116 Z" fill="#3b2f2a"/>
+  <path d="M204 118 C208 96 202 84 190 80 C196 92 196 104 192 116 Z" fill="#3b2f2a"/>
+  <!-- الكاب -->
+  <path d="M92 96 C94 56 122 40 150 40 C178 40 206 56 208 96 Z" fill="#f5b04a"/>
+  <path d="M84 96 H216 C216 104 204 108 150 108 C96 108 84 104 84 96 Z" fill="#e89a30"/>
+  <!-- العيون -->
+  <circle cx="132" cy="124" r="6" fill="#1d2433"/>
+  <circle cx="168" cy="124" r="6" fill="#1d2433"/>
+  <circle cx="134" cy="122" r="2" fill="#ffffff"/>
+  <circle cx="170" cy="122" r="2" fill="#ffffff"/>
+  <!-- الخدود -->
+  <circle cx="121" cy="142" r="7" fill="#f4a3a3" opacity="0.6"/>
+  <circle cx="179" cy="142" r="7" fill="#f4a3a3" opacity="0.6"/>
+  <!-- الابتسامة -->
+  <path d="M136 146 Q150 158 164 146" fill="none" stroke="#1d2433" stroke-width="3" stroke-linecap="round"/>
+  <!-- الكتاب المفتوح -->
+  <path d="M68 250 Q110 236 150 250 L150 282 Q110 268 68 282 Z" fill="#ffffff" stroke="#6f9fab" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M150 250 Q190 236 232 250 L232 282 Q190 268 150 282 Z" fill="#ffffff" stroke="#6f9fab" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M150 250 L150 282" stroke="#6f9fab" stroke-width="3"/>
+  <!-- الإيدين على الكتاب -->
+  <ellipse cx="104" cy="266" rx="13" ry="10" fill="#f2c9a0"/>
+  <ellipse cx="196" cy="266" rx="13" ry="10" fill="#f2c9a0"/>
+</svg>
