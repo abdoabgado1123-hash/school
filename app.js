@@ -195,14 +195,36 @@ VIEWS.grades = async (args) => {
 
 async function gradeDetail(gid) {
   const grade = GRADES.find(g => String(g.id) === String(gid));
-  const [students, att] = await Promise.all([
+  const [students, att, groups] = await Promise.all([
     sb.from('students').select('*, grade_levels(name)').eq('grade_level_id', gid).order('full_name'),
     sb.from('attendance_summary').select('*'),
+    sb.from('student_groups').select('*').eq('grade_level_id', gid).order('name'),
   ]);
+  const list = check(students);
+  const gl = check(groups);
+  const counts = {};
+  list.forEach(st => { if (st.group_id) counts[st.group_id] = (counts[st.group_id] || 0) + 1; });
+  const options = (sel) => `<option value="">بدون فريق</option>` + gl.map(g =>
+    `<option value="${esc(g.id)}" ${g.id === sel ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
   return `
   <header class="page-head"><h1>${esc(grade?.name || 'الصف')}</h1><a href="#/grades" class="ghost small">كل الصفوف</a></header>
+  <section class="card"><h2>الفرق</h2>
+    <form data-form="group" data-grade="${esc(gid)}" class="filters">
+      <label>اسم الفريق<input name="name" required placeholder="مثلاً: فريق أ"></label>
+      <div class="actions"><button class="btn" type="submit">إضافة فريق</button></div>
+    </form>
+    ${gl.length ? gl.map(g => `<div class="row"><b>${esc(g.name)}</b><span class="muted">${counts[g.id] || 0} طالب</span>
+      <button class="danger small" type="button" data-act="delGroup" data-id="${esc(g.id)}">حذف</button></div>`).join('')
+      : '<p class="muted">مفيش فرق لسه، اعمل أول فريق فوق</p>'}
+  </section>
   ${studentFormHtml(gid)}
-  <section class="card"><h2>طلبة الصف</h2>${studentsTable(check(students), attMap(check(att)))}</section>`;
+  <section class="card"><h2>توزيع الطلبة على الفرق</h2>
+    ${list.length ? table(['الطالب', 'الفريق'], list.map(st => [
+      esc(st.full_name),
+      `<select data-change="assignGroup" data-sid="${esc(st.id)}">${options(st.group_id)}</select>`,
+    ])) : '<p class="muted">مفيش طلبة في الصف ده</p>'}
+  </section>
+  <section class="card"><h2>طلبة الصف</h2>${studentsTable(list, attMap(check(att)))}</section>`;
 }
 
 function studentFormHtml(gradeId) {
@@ -799,6 +821,25 @@ FORM.template = async (f) => {
   if (error) return fail(error);
   TEMPLATES[key] = body;
   toast('اتحفظ نص الرسالة');
+};
+
+ACT.delGroup = async (el) => {
+  if (!confirm('تحذف الفريق ده؟ الطلبة اللي فيه هيفضلوا بدون فريق')) return;
+  const { error } = await sb.from('student_groups').delete().eq('id', el.dataset.id);
+  if (error) return fail(error);
+  toast('اتحذف الفريق'); route();
+};
+FORM.group = async (f) => {
+  const name = new FormData(f).get('name').trim();
+  if (!name) return;
+  const { error } = await sb.from('student_groups').insert({ name, grade_level_id: Number(f.dataset.grade) });
+  if (error) return fail(error.code === '23505' ? { message: 'في فريق بنفس الاسم في الصف ده' } : error);
+  toast('اتضاف الفريق'); route();
+};
+CHANGE.assignGroup = async (el) => {
+  const { error } = await sb.from('students').update({ group_id: el.value || null }).eq('id', el.dataset.sid);
+  if (error) return fail(error);
+  toast('اتحدّث فريق الطالب');
 };
 
 /* ---------- wiring ---------- */
