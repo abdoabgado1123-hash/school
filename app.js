@@ -16,6 +16,7 @@ const NAV = [
   ['schedule', 'مواعيدي', '📅'],
   ['messages', 'رسائل أولياء الأمور', '💬'],
   ['reports', 'التقارير', '📊'],
+  ['settings', 'الإعدادات', '⚙️'],
 ];
 const STATUS = { present: 'حاضر', absent: 'غائب', late: 'متأخر' };
 const MSG_TYPE = { score: 'درجة', absence: 'غياب', custom: 'رسالة' };
@@ -133,6 +134,7 @@ async function route() {
   $('#main').innerHTML = '<p class="muted">جاري التحميل...</p>';
   try {
     await loadGrades();
+    await loadTemplates();
     const view = VIEWS[page] || VIEWS.dashboard;
     const html = await view(args, q);
     if (seq === renderSeq) $('#main').innerHTML = html;
@@ -229,7 +231,7 @@ function studentsTable(rows, att) {
     `${esc(s.parent_name || '')} ${esc(s.parent_phone)}`,
     pct(att[s.id]?.attendance_pct),
     `<div class="actions-inline">
-      ${waButton(s.id, s.parent_phone, 'custom', `السلام عليكم${s.parent_name ? ' أ/ ' + s.parent_name : ''}، ولي أمر الطالب ${s.full_name}. مع تحياتي.`, 'واتساب')}
+      ${waButton(s.id, s.parent_phone, 'contact', fill('contact', {parent: parentOf(s), student: s.full_name}), 'واتساب')}
       <button class="ghost small" type="button" data-act="editStudent" data-row="${esc(JSON.stringify(s))}">تعديل</button>
       <button class="danger small" type="button" data-act="delStudent" data-id="${esc(s.id)}">حذف</button>
     </div>`,
@@ -252,7 +254,7 @@ VIEWS.attendance = async () => {
   const grade = attState.grade || GRADES[0]?.id;
   const date = attState.date || todayISO();
   const [students, existing, summary] = await Promise.all([
-    sb.from('students').select('id, full_name, parent_phone').eq('grade_level_id', grade).order('full_name'),
+    sb.from('students').select('id, full_name, parent_phone, parent_name').eq('grade_level_id', grade).order('full_name'),
     sb.from('attendance').select('*').eq('session_date', date),
     sb.from('attendance_summary').select('*'),
   ]);
@@ -262,7 +264,7 @@ VIEWS.attendance = async () => {
 
   const rows = list.map(s => {
     const e = ex[s.id];
-    const absentMsg = `السلام عليكم، نحيطكم علماً بأن ${s.full_name} كان غايب عن الحصة بتاريخ ${date}. مع تحياتي.`;
+    const absentMsg = fill('absence', { parent: parentOf(s), student: s.full_name, date });
     return `<tr>
       <td>${esc(s.full_name)}</td>
       <td><select name="st_${s.id}">
@@ -333,16 +335,18 @@ VIEWS.scores = async (args) => {
 
   const ex = check(await sb.from('exams').select('*, grade_levels(name)').eq('id', examId).single());
   const [students, results] = await Promise.all([
-    sb.from('students').select('id, full_name, parent_phone').eq('grade_level_id', ex.grade_level_id).order('full_name'),
+    sb.from('students').select('id, full_name, parent_phone, parent_name').eq('grade_level_id', ex.grade_level_id).order('full_name'),
     sb.from('exam_results').select('*').eq('exam_id', examId),
   ]);
   const rm = Object.fromEntries(check(results).map(r => [r.student_id, r]));
 
   const body = check(students).map(s => {
     const r = rm[s.id];
-    const msg = r
-      ? `السلام عليكم، درجة ${s.full_name} في امتحان "${ex.title}" هي ${Number(r.score)} من ${Number(ex.max_score)} (${pct(r.percent)}) - التقدير: ${letter(r.percent)}. ترتيبه في الفصل: ${r.rank_in_exam} من ${r.total_in_exam}. مع تحياتي.`
-      : '';
+    const msg = r ? fill('score', {
+      parent: parentOf(s), student: s.full_name, exam: ex.title,
+      score: Number(r.score), max: Number(ex.max_score), percent: Number(r.percent).toFixed(1),
+      grade: letter(r.percent), rank: r.rank_in_exam, total: r.total_in_exam,
+    }) : '';
     return `<tr>
       <td>${esc(s.full_name)}</td>
       <td><input type="number" name="sc_${s.id}" min="0" max="${esc(ex.max_score)}" step="0.5" value="${r ? esc(r.score) : ''}" class="score-input"></td>
@@ -690,6 +694,69 @@ const CHANGE = {
     attState.date = f.date.value;
     route();
   },
+};
+
+
+/* ---------- قوالب رسائل واتساب ---------- */
+const DEFAULTS = {
+  contact: 'السلام عليكم {parent}، ولي أمر الطالب {student}. مع تحياتي.',
+  absence: 'السلام عليكم {parent}، نحيطكم علماً بأن {student} كان غايب عن الحصة بتاريخ {date}. مع تحياتي.',
+  score: 'السلام عليكم {parent}، درجة {student} في امتحان "{exam}" هي {score} من {max} ({percent}%) - التقدير: {grade}. ترتيبه في الفصل: {rank} من {total}. مع تحياتي.',
+};
+let TEMPLATES = {};
+async function loadTemplates() {
+  const rows = check(await sb.from('message_templates').select('key, body'));
+  TEMPLATES = Object.fromEntries(rows.map(r => [r.key, r.body]));
+}
+function fill(key, vars) {
+  const body = TEMPLATES[key] || DEFAULTS[key];
+  return body.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? '') + '');
+}
+function parentOf(s) { return s.parent_name ? 'أ/ ' + s.parent_name : 'ولي الأمر'; }
+
+const WA_SECTIONS = [
+  { key: 'contact', title: 'زرار واتساب في صفحة الطلبة', where: 'جنب كل طالب في صفحة "الطلبة" وصفحة "الصفوف" (زرار "واتساب").',
+    vars: '{parent} ولي الأمر، {student} اسم الطالب' },
+  { key: 'absence', title: 'زرار إبلاغ الغياب في صفحة الحضور', where: 'جنب الطالب اللي حالته "غائب" في صفحة "الحضور" (زرار "إبلاغ الغياب").',
+    vars: '{parent} ولي الأمر، {student} اسم الطالب، {date} تاريخ الحصة' },
+  { key: 'score', title: 'زرار إرسال الدرجة في صفحة الدرجات', where: 'جنب كل طالب بعد ما تحفظ درجته في صفحة "الدرجات" (زرار "إرسال الدرجة").',
+    vars: '{parent} ولي الأمر، {student} اسم الطالب، {exam} اسم الامتحان، {score} الدرجة، {max} الدرجة النهائية، {percent} النسبة، {grade} التقدير، {rank} الترتيب، {total} عدد الطلبة' },
+];
+
+VIEWS.settings = async (args) => {
+  if (args[0] === 'whatsapp') {
+    return `
+    <header class="page-head"><h1>رسائل واتساب</h1><a href="#/settings" class="ghost small">رجوع</a></header>
+    <p class="muted">عدّل نص الرسالة زي ما تحب، واحفظ. المتغيرات اللي بين {} بتتملى تلقائي بالبيانات.</p>
+    ${WA_SECTIONS.map(w => `
+    <form data-form="template" data-key="${w.key}" class="card stack">
+      <h2>${esc(w.title)}</h2>
+      <p class="muted">${esc(w.where)}</p>
+      <label>نص الرسالة<textarea name="body" rows="5">${esc(TEMPLATES[w.key] || DEFAULTS[w.key])}</textarea></label>
+      <p class="muted">المتغيرات: ${esc(w.vars)}</p>
+      <div class="actions">
+        <button class="btn" type="submit">حفظ</button>
+        <button class="ghost" type="button" data-act="resetTpl" data-key="${w.key}">رجّع الأصلي</button>
+      </div>
+    </form>`).join('')}`;
+  }
+  return `
+  <header class="page-head"><h1>الإعدادات</h1></header>
+  <section class="card">
+    <a class="row link" href="#/settings/whatsapp"><span class="ico">💬</span><div><b>WhatsApp</b><br><span class="muted">تعديل نص رسائل الواتساب وأماكن الزراير</span></div></a>
+  </section>`;
+};
+
+ACT.resetTpl = (el) => { el.closest('form').body.value = DEFAULTS[el.dataset.key]; };
+FORM.template = async (f) => {
+  const key = f.dataset.key;
+  const body = f.body.value.trim();
+  if (!body) return toast('اكتب نص الرسالة الأول');
+  const { error } = await sb.from('message_templates').upsert(
+    { key, body, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+  if (error) return fail(error);
+  TEMPLATES[key] = body;
+  toast('اتحفظ نص الرسالة');
 };
 
 /* ---------- wiring ---------- */
