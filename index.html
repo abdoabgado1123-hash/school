@@ -345,6 +345,8 @@ a { color: #0a4174; }
   .sidebar nav a .ico { width: 40px; height: 40px; flex-basis: 40px; font-size: 20px; }
 }
 .sidebar .logout { width: auto; flex: 0 0 auto; padding: 0 12px; font: inherit; font-size: 14px; }
+.search { margin-bottom: 12px; }
+td select { min-width: 130px; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -401,6 +403,12 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (s, r = document) => r.querySelector(s);
 let me = null;
 let GRADES = [];
+let CODES = {}; // ID الطالب الفريد
+const tag = id => CODES[id] ? ` #${CODES[id]}` : '';
+async function loadCodes() {
+  const { data } = await sb.from('students').select('id, code');
+  CODES = Object.fromEntries((data || []).map(r => [r.id, r.code]));
+}
 
 const NAV = [
   ['dashboard', 'الرئيسية', '🏠'],
@@ -530,10 +538,15 @@ async function route() {
   $('#main').innerHTML = '<p class="muted">جاري التحميل...</p>';
   try {
     await loadGrades();
+    await loadCodes();
     await loadTemplates();
     const view = VIEWS[page] || VIEWS.dashboard;
     const html = await view(args, q);
-    if (seq === renderSeq) $('#main').innerHTML = html;
+    if (seq === renderSeq) {
+      $('#main').innerHTML = html;
+      if (['grades', 'students', 'attendance', 'scores', 'settings'].includes(page) && $('#main table'))
+        $('#main .page-head').insertAdjacentHTML('afterend', '<input type="search" class="search" placeholder="🔍 دوّر بالاسم أو ID">');
+    }
   } catch (e) {
     if (seq === renderSeq) $('#main').innerHTML = `<div class="card">حصلت مشكلة: ${esc(e.message)}</div>`;
   }
@@ -565,7 +578,7 @@ VIEWS.dashboard = async () => {
 
   const groupBox = (title, list, open) => `<details class="group-box" ${open ? 'open' : ''}>
     <summary><b>${esc(title)}</b><span class="muted">${list.length} طالب</span></summary>
-    ${list.length ? `<ol>${list.map(st => `<li>${esc(st.full_name)}</li>`).join('')}</ol>` : '<p class="muted">مفيش طلبة</p>'}
+    ${list.length ? `<ol>${list.map(st => `<li>${esc(st.full_name)}${tag(st.id)}</li>`).join('')}</ol>` : '<p class="muted">مفيش طلبة</p>'}
   </details>`;
 
   const lessonBox = l => {
@@ -651,6 +664,14 @@ async function gradeDetail(gid) {
       <button class="danger small" type="button" data-act="delGroup" data-id="${esc(g.id)}">حذف</button></div>`).join('')
       : '<p class="muted">مفيش فرق لسه، اعمل أول فريق فوق</p>'}
   </section>
+  ${gl.length ? `<section class="card"><h2>إضافة طالب لفريق بالاسم أو الـ ID</h2>
+    <form data-form="addToGroup" data-grade="${esc(gid)}" class="filters">
+      <label>الاسم أو ID<input name="who" list="stList" required autocomplete="off"></label>
+      <datalist id="stList">${list.map(st => `<option value="${esc(st.full_name)}${tag(st.id)}"></option>`).join('')}</datalist>
+      <label>الفريق<select name="group" required>${gl.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label>
+      <div class="actions"><button class="btn" type="submit">إضافة</button></div>
+    </form>
+  </section>` : ''}
   ${studentFormHtml(gid, options(''), studentsTable(list, attMap(check(att)), options))}`;
 }
 
@@ -676,7 +697,7 @@ function studentFormHtml(gradeId, groupOpts, listHtml = '') {
 
 function studentsTable(rows, att, groupOptions) {
   return table(['الطالب', groupOptions ? 'الفريق' : 'الصف', 'موبايل الطالب', 'ولي الأمر', 'نسبة الحضور', 'إجراءات'], rows.map(s => [
-    esc(s.full_name),
+    esc(s.full_name) + tag(s.id),
     groupOptions
       ? `<select data-change="assignGroup" data-sid="${esc(s.id)}">${groupOptions(s.group_id)}</select>`
       : esc(s.grade_levels?.name),
@@ -720,7 +741,7 @@ VIEWS.attendance = async () => {
     const e = ex[s.id];
     const absentMsg = fill('absence', { parent: parentOf(s), student: s.full_name, date });
     return `<tr>
-      <td>${esc(s.full_name)}</td>
+      <td>${esc(s.full_name)}${tag(s.id)}</td>
       <td><select name="st_${s.id}">
         <option value="">—</option>
         ${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${e?.status === k ? 'selected' : ''}>${v}</option>`).join('')}
@@ -801,7 +822,7 @@ VIEWS.scores = async (args) => {
       grade: letter(r.percent), rank: r.rank_in_exam, total: r.total_in_exam,
     }) : '';
     return `<tr>
-      <td>${esc(s.full_name)}</td>
+      <td>${esc(s.full_name)}${tag(s.id)}</td>
       <td><input type="number" name="sc_${s.id}" min="0" max="${esc(ex.max_score)}" step="0.5" value="${r ? esc(r.score) : ''}" class="score-input"></td>
       <td>${r ? pct(r.percent) : '—'}</td>
       <td>${r ? letter(r.percent) : '—'}</td>
@@ -868,7 +889,7 @@ VIEWS.messages = async () => {
   <section class="card"><h2>رسالة مخصصة</h2>
     <form data-form="customMsg" class="stack">
       <label>الطالب<select name="student" required>
-        ${list.map(s => `<option value="${esc(s.id)}" data-phone="${esc(s.parent_phone)}">${esc(s.full_name)}</option>`).join('')}
+        ${list.map(s => `<option value="${esc(s.id)}" data-phone="${esc(s.parent_phone)}">${esc(s.full_name)}${tag(s.id)}</option>`).join('')}
       </select></label>
       <label>نص الرسالة<textarea name="body" required></textarea></label>
       <div class="actions"><button class="wa" type="submit">فتح واتساب وتسجيل الرسالة</button></div>
@@ -876,7 +897,7 @@ VIEWS.messages = async () => {
   </section>
   <section class="card"><h2>السجل</h2>${table(['التاريخ', 'الطالب', 'النوع', 'نص الرسالة'], check(msgs).map(m => [
     esc(new Date(m.sent_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })),
-    esc(m.students?.full_name),
+    esc(m.students?.full_name) + tag(m.student_id),
     esc(MSG_TYPE[m.message_type] || m.message_type),
     esc(m.body),
   ]))}</section>`;
@@ -892,7 +913,7 @@ VIEWS.reports = async (args) => {
     <div class="stack">${GRADES.map(g => `<a class="row link" href="#/reports/grade/${g.id}"><b>${esc(g.name)}</b></a>`).join('')}</div>
   </section>
   <section class="card"><h2>تقرير طالب</h2>
-    <div class="stack">${students.map(s => `<a class="row link" href="#/reports/student/${s.id}"><b>${esc(s.full_name)}</b></a>`).join('') || '<p class="muted">مفيش طلبة</p>'}</div>
+    <div class="stack">${students.map(s => `<a class="row link" href="#/reports/student/${s.id}"><b>${esc(s.full_name)}${tag(s.id)}</b></a>`).join('') || '<p class="muted">مفيش طلبة</p>'}</div>
   </section>`;
 };
 
@@ -911,7 +932,7 @@ async function studentReport(id) {
 
   return `
   <header class="page-head"><div>
-    <h1>تقرير ${esc(s.full_name)}</h1>
+    <h1>تقرير ${esc(s.full_name)}${tag(s.id)}</h1>
     <span class="muted">${esc(s.grade_levels?.name)} · ولي الأمر: ${esc(s.parent_name || '')} ${esc(s.parent_phone)}</span>
   </div>
   <button class="btn no-print" type="button" data-act="print">طباعة</button></header>
@@ -1245,7 +1266,7 @@ VIEWS.settings = async (args) => {
       </div>
     </form>`).join('')}`;
   }
-  if (args[0] === 'users') return usersView();
+  if (args[0] === 'users') return args[1] ? accountStudentView(args[1]) : usersView();
   return `
   <header class="page-head"><h1>الإعدادات</h1></header>
   <section class="card">
@@ -1297,12 +1318,12 @@ async function usersView() {
   const [{ users }, linksR, studentsR] = await Promise.all([
     usersApi({ action: 'list' }),
     sb.from('student_links').select('*'),
-    sb.from('students').select('id, full_name, grade_levels(name)').order('full_name'),
+    sb.from('students').select('id, full_name, parent_phone, grade_levels(name)').order('full_name'),
   ]);
   const links = Object.fromEntries(check(linksR).map(l => [l.user_id, String(l.student_id)]));
   const students = check(studentsR);
   const linkSelect = u => u.role === 'teacher' ? '—' : `<select data-change="linkStudent" data-uid="${esc(u.id)}">
-    <option value="">مش مربوط</option>${students.map(st => `<option value="${esc(st.id)}" ${String(st.id) === links[u.id] ? 'selected' : ''}>${esc(st.full_name)} - ${esc(st.grade_levels?.name)}</option>`).join('')}</select>`;
+    <option value="">مش مربوط</option>${students.map(st => `<option value="${esc(st.id)}" ${String(st.id) === links[u.id] ? 'selected' : ''}>${esc(st.full_name)}${tag(st.id)} - ${esc(st.grade_levels?.name)} - ${esc(st.parent_phone)}</option>`).join('')}</select>`;
   return `
   <header class="page-head"><h1>المستخدمين</h1><a href="#/settings" class="ghost small">رجوع</a></header>
   <section class="card"><h2>مستخدم جديد</h2>
@@ -1317,6 +1338,7 @@ async function usersView() {
   <section class="card">${table(['الاسم', 'الإيميل', 'النوع', 'الطالب المرتبط', 'إجراءات'], users.map(u => [
     esc(u.name || '—'), esc(u.email), ROLES[u.role] || '—', linkSelect(u),
     `<div class="actions-inline">
+      ${u.role === 'teacher' ? '' : `<a class="btn small" href="#/settings/users/${esc(u.id)}">بيانات الطالب</a>`}
       <button class="ghost small" type="button" data-act="userPassword" data-id="${esc(u.id)}">كلمة سر جديدة</button>
       ${u.id === me.id ? '' : `<button class="danger small" type="button" data-act="userDelete" data-id="${esc(u.id)}">حذف</button>`}
     </div>`,
@@ -1340,6 +1362,57 @@ ACT.userDelete = async (el) => {
   catch (e) { fail(e); }
 };
 
+async function accountStudentView(uid) {
+  const [{ users }, linkR, groupsR] = await Promise.all([
+    usersApi({ action: 'list' }),
+    sb.from('student_links').select('student_id').eq('user_id', uid).maybeSingle(),
+    sb.from('student_groups').select('*').order('name'),
+  ]);
+  const u = users.find(x => x.id === uid);
+  if (!u) return '<div class="card">الحساب ده مش موجود</div>';
+  const link = check(linkR);
+  const st = link ? check(await sb.from('students').select('*').eq('id', link.student_id).single()) : null;
+  const groups = check(groupsR);
+  const current = st ? `${st.grade_level_id}|${st.group_id || ''}` : '';
+  const opt = (v, label) => `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(label)}</option>`;
+  const places = GRADES.map(g => opt(`${g.id}|`, `${g.name} - بدون فريق`) +
+    groups.filter(x => x.grade_level_id === g.id).map(x => opt(`${g.id}|${x.id}`, `${g.name} - ${x.name}`)).join('')).join('');
+  return `
+  <header class="page-head"><h1>بيانات الطالب${st ? tag(st.id) : ''}</h1><a href="#/settings/users" class="ghost small">رجوع</a></header>
+  <section class="card"><p class="muted">الحساب: ${esc(u.email)}</p>
+    <form data-form="accountStudent" data-uid="${esc(uid)}" data-sid="${esc(st?.id ?? '')}" class="form-grid">
+      <label>اسم الطالب<input name="full_name" required value="${esc(st ? st.full_name : u.role === 'student' ? u.name : '')}"></label>
+      <label>موبايل الطالب<input name="phone" inputmode="tel" value="${esc(st?.phone)}"></label>
+      <label>اسم ولي الأمر<input name="parent_name" value="${esc(st ? st.parent_name : u.role === 'parent' ? u.name : '')}"></label>
+      <label>موبايل ولي الأمر<input name="parent_phone" inputmode="tel" required value="${esc(st?.parent_phone)}"></label>
+      <label>الصف والفريق<select name="place" required>${places}</select></label>
+      <div class="actions"><button class="btn" type="submit">حفظ</button></div>
+    </form>
+  </section>`;
+}
+FORM.accountStudent = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  const [grade, group] = v.place.split('|');
+  const row = {
+    full_name: v.full_name.trim(), phone: v.phone.trim() || null,
+    parent_name: v.parent_name.trim() || null, parent_phone: v.parent_phone.trim(),
+    grade_level_id: Number(grade), group_id: group || null,
+  };
+  let sid = f.dataset.sid;
+  if (sid) {
+    check(await sb.from('students').update(row).eq('id', sid));
+  } else {
+    // منع تكرار نفس الطالب
+    const same = check(await sb.from('students').select('id').eq('full_name', row.full_name));
+    if (same.length && !confirm('في طالب بنفس الاسم. لو هو نفسه دوس إلغاء واختاره من "الطالب المرتبط". تضيف طالب جديد؟')) return;
+    sid = check(await sb.from('students').insert(row).select('id').single()).id;
+    f.dataset.sid = sid;
+  }
+  check(await sb.from('student_links').upsert({ user_id: f.dataset.uid, student_id: sid }));
+  toast('اتحفظت البيانات واتربط الحساب');
+  location.hash = '#/settings/users';
+};
+
 CHANGE.linkStudent = async (el) => {
   const uid = el.dataset.uid;
   const { error } = el.value
@@ -1355,7 +1428,7 @@ async function studentHome() {
   if (error) return '<div class="card">مقدرناش نجيب البيانات، كلم المدرس.</div>';
   if (!r) return `<div class="card"><h2>أهلاً ${esc(me.full_name)}</h2><p class="muted">حسابك لسه مش مربوط بطالب، كلم المدرس.</p></div>`;
   return `
-  <header class="page-head"><h1>${esc(r.name)}</h1><span class="muted">${esc(r.grade)}</span></header>
+  <header class="page-head"><div><h1>${esc(r.name)}</h1><b class="muted">ID: ${esc(r.code)}</b></div><span class="muted">${esc(r.grade)}</span></header>
   <div class="stats">
     <div class="stat"><span>حضور</span><strong>${r.present}</strong></div>
     <div class="stat"><span>غياب</span><strong>${r.absent}</strong></div>
@@ -1365,6 +1438,26 @@ async function studentHome() {
     esc(x.title), esc(x.date), `${esc(x.score)} من ${esc(x.max)}`, letter(x.score / x.max * 100),
   ]))}</section>`;
 }
+
+const norm = t => String(t).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 1632).trim().toLowerCase();
+document.addEventListener('input', e => {
+  if (!e.target.matches('.search')) return;
+  const q = norm(e.target.value);
+  document.querySelectorAll('#main tbody tr').forEach(tr => {
+    const picked = [...tr.querySelectorAll('select')].map(x => x.selectedOptions[0]?.text || '').join(' ');
+    tr.hidden = !norm(tr.cells[0].textContent + ' ' + picked).includes(q);
+  });
+});
+FORM.addToGroup = async (f) => {
+  const who = norm(new FormData(f).get('who'));
+  const list = check(await sb.from('students').select('id, full_name').eq('grade_level_id', f.dataset.grade));
+  const code = (who.match(/#?(\d+)$/) || [])[1];
+  const found = list.filter(st => code ? String(CODES[st.id]) === code : norm(st.full_name) === who);
+  if (!found.length) return toast('مفيش طالب بالاسم أو الـ ID ده في الصف');
+  if (found.length > 1) return toast('في أكتر من طالب بنفس الاسم، اكتب الـ ID');
+  check(await sb.from('students').update({ group_id: f.group.value }).eq('id', found[0].id));
+  toast('اتضاف للفريق'); route();
+};
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', e => {
