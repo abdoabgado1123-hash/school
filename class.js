@@ -60,6 +60,11 @@
       <button type="button" data-c="dictate">🎤 الاسم</button> <button>إضافة للفريق</button></form>`;
   }
 
+  window.openClass = (group, date) => {
+    st.group = group; st.date = date || todayISO();
+    if (location.hash === '#/class') route(); else location.hash = '#/class';
+  };
+
   VIEWS.class = async () => { await loadData(); return html(); };
   async function refresh() {
     await loadData();
