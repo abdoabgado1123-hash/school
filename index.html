@@ -12,23 +12,36 @@
 <body>
 
 <section id="auth" class="auth hidden">
-  <div class="auth-card">
-    <h1>مركز المدرس</h1>
-    <form data-form="login" class="auth-form stack">
-      <h2>تسجيل الدخول</h2>
-      <label>الإيميل<input type="email" name="email" required autocomplete="username"></label>
-      <label>كلمة السر<input type="password" name="password" required autocomplete="current-password"></label>
-      <button class="btn block" type="submit">دخول</button>
-      <button type="button" class="link-btn" data-act="toggleAuth">مش عندي حساب؟ سجّل هنا</button>
-    </form>
-    <form data-form="signup" class="auth-form stack hidden">
-      <h2>إنشاء حساب</h2>
-      <label>الاسم<input name="full_name" required></label>
-      <label>الإيميل<input type="email" name="email" required autocomplete="username"></label>
-      <label>كلمة السر (6 حروف على الأقل)<input type="password" name="password" minlength="6" required autocomplete="new-password"></label>
-      <button class="btn block" type="submit">إنشاء الحساب</button>
-      <button type="button" class="link-btn" data-act="toggleAuth">عندي حساب بالفعل</button>
-    </form>
+  <div class="auth-wrap">
+    <div class="auth-art" aria-hidden="true">
+      <div class="blob">
+        <span class="mascot">📚</span>
+        <span class="float f1">✏️</span>
+        <span class="float f2">⭐</span>
+        <span class="float f3">🧠</span>
+      </div>
+    </div>
+
+    <div class="auth-panel">
+      <form data-form="login" class="auth-form stack">
+        <h1>أهلاً بيك في <span class="accent">مركز المدرس</span> 🎉</h1>
+        <p class="sub">كمّل رحلتك في التعلم النهاردة، يلا بينا!</p>
+        <label>الإيميل<input type="email" name="email" required autocomplete="username" placeholder="اكتب إيميلك هنا"></label>
+        <label>كلمة السر<input type="password" name="password" required autocomplete="current-password" placeholder="اكتب كلمة السر"></label>
+        <button class="btn block big" type="submit">يلا نبدأ 🚀</button>
+        <p class="switch">لسه معندكش حساب؟ <button type="button" class="link-btn" data-act="toggleAuth">سجّل دلوقتي</button></p>
+      </form>
+
+      <form data-form="signup" class="auth-form stack hidden">
+        <h1>انضم لينا <span class="accent">دلوقتي</span> 🌟</h1>
+        <p class="sub">اعمل حسابك وابدأ أول خطوة في رحلتك</p>
+        <label>الاسم<input name="full_name" required placeholder="اسمك بالكامل"></label>
+        <label>الإيميل<input type="email" name="email" required autocomplete="username" placeholder="اكتب إيميلك هنا"></label>
+        <label>كلمة السر (6 حروف على الأقل)<input type="password" name="password" minlength="6" required autocomplete="new-password" placeholder="اختار كلمة سر"></label>
+        <button class="btn block big" type="submit">إنشاء الحساب ✨</button>
+        <p class="switch">عندك حساب بالفعل؟ <button type="button" class="link-btn" data-act="toggleAuth">ادخل من هنا</button></p>
+      </form>
+    </div>
   </div>
 </section>
 
