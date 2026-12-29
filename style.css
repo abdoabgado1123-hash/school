@@ -248,3 +248,12 @@ body.nav-collapsed .content { margin-right: 0; }
   .tb-name { font-size: 16px; }
   .scrim { position: fixed; }
 }
+
+/* كروت قوالب الواتساب أصغر */
+.tpl-card { padding: 12px 14px; gap: 8px; margin-bottom: 12px; }
+.tpl-card h2 { font-size: 15px; margin: 0; }
+.tpl-card p { margin: 0; font-size: 13px; }
+.tpl-card label { font-size: 13px; }
+.tpl-card textarea { min-height: 64px; font-size: 14px; padding: 8px 10px; }
+.tpl-card .actions { margin-top: 0; }
+.tpl-card .btn, .tpl-card .ghost { padding: 7px 12px; font-size: 14px; min-height: 36px; }

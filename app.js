@@ -728,10 +728,10 @@ VIEWS.settings = async (args) => {
     <header class="page-head"><h1>رسائل واتساب</h1><a href="#/settings" class="ghost small">رجوع</a></header>
     <p class="muted">عدّل نص الرسالة زي ما تحب، واحفظ. المتغيرات اللي بين {} بتتملى تلقائي بالبيانات.</p>
     ${WA_SECTIONS.map(w => `
-    <form data-form="template" data-key="${w.key}" class="card stack">
+    <form data-form="template" data-key="${w.key}" class="card stack tpl-card">
       <h2>${esc(w.title)}</h2>
       <p class="muted">${esc(w.where)}</p>
-      <label>نص الرسالة<textarea name="body" rows="5">${esc(TEMPLATES[w.key] || DEFAULTS[w.key])}</textarea></label>
+      <label>نص الرسالة<textarea name="body" rows="3">${esc(TEMPLATES[w.key] || DEFAULTS[w.key])}</textarea></label>
       <p class="muted">المتغيرات: ${esc(w.vars)}</p>
       <div class="actions">
         <button class="btn" type="submit">حفظ</button>
