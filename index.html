@@ -815,6 +815,7 @@ VIEWS.scores = async (args) => {
   ]);
   const rm = Object.fromEntries(check(results).map(r => [r.student_id, r]));
 
+  const waList = [];
   const body = check(students).map(s => {
     const r = rm[s.id];
     const msg = r ? fill('score', {
@@ -822,13 +823,13 @@ VIEWS.scores = async (args) => {
       score: Number(r.score), max: Number(ex.max_score), percent: Number(r.percent).toFixed(1),
       grade: letter(r.percent), rank: r.rank_in_exam, total: r.total_in_exam,
     }) : '';
+    if (r) waList.push(waButton(s.id, s.parent_phone, 'score', msg, `واتساب لولي أمر ${esc(s.full_name)}`));
     return `<tr>
       <td>${esc(s.full_name)}${tag(s.id)}</td>
-      <td><input type="number" name="sc_${s.id}" min="0" max="${esc(ex.max_score)}" step="0.5" value="${r ? esc(r.score) : ''}" class="score-input"></td>
-      <td>${r ? pct(r.percent) : '—'}</td>
-      <td>${r ? letter(r.percent) : '—'}</td>
-      <td>${r ? `${r.rank_in_exam} / ${r.total_in_exam}` : '—'}</td>
-      <td></td>
+      <td data-l="الدرجة"><input type="number" name="sc_${s.id}" min="0" max="${esc(ex.max_score)}" step="0.5" value="${r ? esc(r.score) : ''}" class="score-input"></td>
+      <td data-l="النسبة">${r ? pct(r.percent) : '—'}</td>
+      <td data-l="التقدير">${r ? letter(r.percent) : '—'}</td>
+      <td data-l="الترتيب">${r ? `${r.rank_in_exam} / ${r.total_in_exam}` : '—'}</td>
     </tr>`;
   }).join('');
 
@@ -839,11 +840,12 @@ VIEWS.scores = async (args) => {
   </div><a href="#/scores" class="ghost small">كل الامتحانات</a></header>
   <section class="card">
     <form data-form="scores" data-exam="${esc(examId)}">
-      ${body ? `<div class="table-wrap"><table>
-        <thead><tr><th>الطالب</th><th>الدرجة</th><th>النسبة</th><th>التقدير</th><th>الترتيب</th><th></th></tr></thead>
+      ${body ? `<div class="table-wrap"><table class="scores-table">
+        <thead><tr><th>الطالب</th><th>الدرجة</th><th>النسبة</th><th>التقدير</th><th>الترتيب</th></tr></thead>
         <tbody>${body}</tbody></table></div>
         <div class="actions"><button class="btn" type="submit">حفظ الدرجات</button>
-        <span class="muted">بعد الحفظ هيظهر المجموع والتقدير والترتيب، وتقدر تبعت الدرجة لولي الأمر</span></div>`
+        </div>
+        <div class="wa-list">${waList.join('') || '<span class="muted">احفظ الدرجة الأول وزرار الواتساب هيظهر هنا</span>'}</div>`
         : '<p class="muted">مفيش طلبة في الصف ده</p>'}
     </form>
   </section>`;

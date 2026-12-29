@@ -64,7 +64,14 @@
     window.openClass(groupId, day);
   }
 
-  const items = [['dashboard', 'الرئيسية', '⌂'], ['attendance', 'الحضور', '✓'], ['students', 'الطلبة', '👥'], ['scores', 'الدرجات', '★']];
+  const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const items = [
+    ['dashboard', 'الرئيسية', svg('<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>')],
+    ['attendance', 'الحضور', svg('<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>')],
+    ['schedule', 'مواعيدي', svg('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>')],
+    ['students', 'الطلبة', svg('<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 010 8M18 15c3 .5 4 3 4 6"/>')],
+    ['scores', 'الدرجات', svg('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>')],
+  ];
   $('.sb-title').textContent = 'سكشن';
   $('.sb-title').insertAdjacentHTML('afterend', '<span class="sb-sub"></span>');
   document.title = 'سكشن';
@@ -76,7 +83,14 @@
     $('.bottom').hidden = $('.fab').hidden = !teacher;
     $('.fab').style.display = teacher && page !== 'class' ? '' : 'none';
     $('.sb-sub').textContent = me?.full_name ? 'أ. ' + me.full_name.split('@')[0] : '';
-    $('.bottom').innerHTML = items.map(([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span>${icon}</span>${label}</a>`).join('');
+    const bar = $('.bottom');
+    if (!bar.firstChild) bar.innerHTML = '<i class="notch"><svg viewBox="0 0 100 40" preserveAspectRatio="none"><path d="M0 0C20 0 18 38 50 38S80 0 100 0Z"/></svg><b></b></i>'
+      + items.map(([k, label, icon]) => `<a href="#/${k}"><span>${icon}</span>${label}</a>`).join('');
+    const i = items.findIndex(x => x[0] === (page === 'class' ? 'attendance' : page));
+    bar.classList.toggle('none', i < 0);
+    if (i >= 0) { bar.style.setProperty('--i', i); bar.querySelector('.notch b').innerHTML = items[i][2]; }
+    bar.querySelectorAll('a').forEach((a, n) => a.classList.toggle('active', n === i));
+    document.body.dataset.page = page;
   }
   window.addEventListener('hashchange', chrome);
   new MutationObserver(chrome).observe($('#nav'), { childList: true });

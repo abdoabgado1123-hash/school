@@ -67,25 +67,71 @@ label.tick input { width:22px; height:22px; margin:0; flex:none; }
 .bottom a.active { box-shadow:none; }
 @media (min-width:801px) { .fab { z-index:41; } .sidebar { padding-bottom:84px; } }
 
-/* ===== ألوان تركواز وبرتقالي ===== */
-:root { --bg:#f3fafb; --line:#e0eff1; --brand:#0b8391; --teal:#0e9aaa; --soft:#dcf1f3; --ink:#24323f; --muted:#667784; --orange:#ffab56; }
+/* ===== ألوان بنفسجي ===== */
+:root { --bg:#f7f4fc; --line:#e9e2f7; --brand:#6a2fc8; --soft:#efe7fd; --ink:#1d1533; --muted:#6f6886; --deep:linear-gradient(180deg,#2b1d6b,#1a1045); }
 h1 { color:var(--ink); } h2, a, th, .topbar .burger { color:var(--brand); }
 th, .group-box, .ghost { background:var(--soft); color:var(--brand); }
 .ghost, .topbar .burger { border-color:var(--line); }
-.stat { border-top-color:var(--teal); }
-.btn:hover { background:#086c77; }
-.auth { background:linear-gradient(160deg,#0b8391,#0e9aaa 60%,#7fd0d8); }
-.card, .kpi { border-radius:18px; }
-.hero { background:linear-gradient(120deg,#0e9aaa,#0b8391); border-radius:18px; }
-.hero button, .fab { background:var(--orange); color:var(--ink); }
-.fab { box-shadow:0 8px 20px rgba(255,171,86,.45); }
+.stat { border-top-color:var(--brand); }
+.btn, .btn.big, .go { background:var(--brand); border-radius:14px; }
+.btn:hover { background:#55239f; }
+.auth { background:linear-gradient(160deg,#1a1045,#6a2fc8 65%,#9b6be6); }
+.card, .kpi { border-radius:20px; }
+.hero { background:linear-gradient(120deg,#9b6be6,#6a2fc8 55%,#2b1d6b); border-radius:22px; }
+.hero button { background:#fff; color:var(--brand); border-radius:14px; }
+.fab { background:var(--brand); color:#fff; box-shadow:0 8px 20px rgba(106,47,200,.4); }
 .item { border-bottom-color:var(--line); }
-.bottom a.active span { background:var(--soft); border-radius:999px; width:44px; margin:0 auto; }
-@media (min-width:801px) {
-  .sidebar { background:var(--brand); border-color:var(--brand); border-radius:24px 0 0 24px; }
-  .sidebar .sb-title, .sidebar .sb-sub, .sidebar nav a { color:#fff; }
-  .sidebar nav a:hover { background:rgba(255,255,255,.15); color:#fff; }
-  .sidebar nav a.active, .sidebar nav a.active:hover { background:#fff; color:var(--brand); border-radius:999px; }
-  .sidebar .sb-foot { border-color:rgba(255,255,255,.25); }
-  .sidebar .sb-user { background:#fff; }
+.wa-list { display:flex; flex-direction:column; gap:8px; margin-top:12px; }
+.wa-list .wa { width:100%; min-height:46px; border-radius:14px; }
+.sidebar, .sidebar nav a { color:#e9e4ff; }
+.sidebar .sb-title, .sidebar .sb-sub, .sidebar .sb-meta b { color:#fff; }
+.sidebar nav a:hover { background:rgba(255,255,255,.08); color:#fff; }
+.sidebar nav a.active, .sidebar nav a.active:hover { background:rgba(255,255,255,.18); color:#fff; box-shadow:none; }
+.sidebar .sb-foot { border-color:rgba(255,255,255,.18); }
+.sidebar .sb-user { background:transparent; }
+.sidebar .avatar { background:#fff; color:var(--brand); }
+.sidebar .icon-btn { color:#fff; border-color:rgba(255,255,255,.3); background:transparent; }
+@media (min-width:801px) { .sidebar { background:var(--deep); border:0; border-radius:26px 0 0 26px; } .bottom .notch { display:none; } }
+
+@media (max-width:800px) {
+  /* الصف العلوي: ☰ يمين، والترحيب والاسم شمال */
+  .topbar { display:flex; flex-direction:row; align-items:center; justify-content:space-between; background:#fff; border:1px solid var(--line); border-radius:20px; padding:8px 10px; margin:0 0 12px; }
+  .topbar .burger { order:-1; background:var(--soft); }
+  .topbar .tb-user { display:flex; flex-direction:row-reverse; text-align:left; }
+  .topbar .tb-hi { color:var(--muted); } .topbar .tb-name { color:var(--ink); }
+  .topbar .tb-avatar { background:var(--brand); color:#fff; }
+  body[data-page="dashboard"] #main .page-head { display:none; }
+
+  /* القايمة الجانبية */
+  .sidebar, body .sidebar { background:var(--deep); border:0; border-radius:26px 0 0 26px; width:min(320px,82vw); }
+  .sidebar nav { display:flex; flex-direction:column; flex-wrap:nowrap; gap:4px; }
+  .sidebar nav a, .sidebar nav a.active { flex:0 0 auto; flex-direction:row; justify-content:flex-start; gap:14px; min-height:48px; padding:8px 14px; text-align:right; background:transparent; border:0; border-radius:14px; }
+  .sidebar nav a.active { background:rgba(255,255,255,.18); }
+  .sidebar nav a .ico, .sidebar nav a.active .ico { background:transparent; width:28px; height:28px; flex-basis:28px; }
+
+  /* الشريط اللي تحت بالدايرة المتحركة */
+  .bottom { grid-template-columns:repeat(5,1fr); height:70px; padding:0; border:0; border-radius:22px 22px 0 0; box-shadow:0 -4px 20px rgba(43,29,107,.12); }
+  .bottom a { align-self:end; padding:0 0 9px; color:var(--muted); }
+  .bottom a span, .bottom a.active span { display:flex; justify-content:center; align-items:center; height:30px; width:auto; background:none; margin:0; }
+  .bottom a svg { width:24px; height:24px; }
+  .bottom a.active { color:var(--brand); }
+  .bottom a.active span { visibility:hidden; }
+  .bottom .notch { position:absolute; top:-1px; right:calc(var(--i,0) * 20%); width:20%; height:40px; pointer-events:none; transition:right .45s cubic-bezier(.5,1.4,.5,1); }
+  .notch > svg { position:absolute; left:50%; transform:translateX(-50%); width:96px; height:40px; fill:var(--bg); }
+  .notch b { position:absolute; left:50%; top:-22px; transform:translateX(-50%); width:52px; height:52px; border-radius:50%; display:grid; place-items:center; color:#fff; background:linear-gradient(135deg,#9b6be6,#6a2fc8); box-shadow:0 6px 14px rgba(106,47,200,.4); }
+  .notch b svg { width:25px; height:25px; }
+  .bottom.none .notch { display:none; }
+  .bottom[hidden] { display:none; }
+  .fab { bottom:104px; }
+  .content, body.nav-collapsed .content { padding-bottom:180px; }
+
+  /* جدول الدرجات على الموبايل */
+  .scores-table thead { display:none; }
+  .scores-table, .scores-table tbody, .scores-table td { display:block; }
+  .scores-table tr { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; padding:10px 0; border-bottom:1px solid var(--line); }
+  .scores-table td { border:0; padding:0; }
+  .scores-table td:first-child { grid-column:1 / -1; font-weight:700; }
+  .scores-table td[data-l]::before { content:attr(data-l); display:block; font-size:12px; color:var(--muted); }
 }
+@media (max-width:800px) { .scores-table tr[hidden], .scores-table tr[style*="none"] { display:none !important; } }
+@media (max-width:800px) { nav.bottom { overflow:visible; } }
