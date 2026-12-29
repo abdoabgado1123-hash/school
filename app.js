@@ -232,6 +232,7 @@ function studentsTable(rows, att) {
     pct(att[s.id]?.attendance_pct),
     `<div class="actions-inline">
       ${waButton(s.id, s.parent_phone, 'contact', fill('contact', {parent: parentOf(s), student: s.full_name}), 'واتساب')}
+      <button class="wa small" type="button" data-act="summary" data-sid="${esc(s.id)}">ملخص واتساب</button>
       <button class="ghost small" type="button" data-act="editStudent" data-row="${esc(JSON.stringify(s))}">تعديل</button>
       <button class="danger small" type="button" data-act="delStudent" data-id="${esc(s.id)}">حذف</button>
     </div>`,
@@ -562,6 +563,48 @@ async function stamp(el, field) {
 }
 ACT.checkIn = (el) => stamp(el, 'check_in');
 ACT.checkOut = (el) => stamp(el, 'check_out');
+
+DEFAULTS.summary = 'السلام عليكم {parent}، ده ملخص مستوى {student}:\nنسبة الحضور: {attendance}\nغياب: {absent} | تأخير: {late}\nالدرجات:\n{exams}\nالمتوسط: {average}\nمع تحياتي.';
+WA_SECTIONS.push({ key: 'summary', title: 'زرار ملخص الطالب في صفحة الطلبة', where: 'جنب كل طالب في صفحة "الطلبة" (زرار "ملخص واتساب"): بيجمع نسبة الحضور والدرجات في رسالة واحدة.',
+  vars: '{parent} ولي الأمر، {student} اسم الطالب، {attendance} نسبة الحضور، {absent} عدد الغياب، {late} عدد التأخير، {exams} قايمة الامتحانات والدرجات، {average} المتوسط' });
+
+// ملخص الطالب: يجمع الحضور والدرجات في رسالة واحدة لولي الأمر
+ACT.summary = async (el) => {
+  const sid = el.dataset.sid;
+  const w = window.open('', '_blank'); // نفتح النافذة فوراً عشان المتصفح ما يمنعهاش
+  try {
+    const [st, att, res, exams] = await Promise.all([
+      sb.from('students').select('id, full_name, parent_name, parent_phone').eq('id', sid).single(),
+      sb.from('attendance_summary').select('*').eq('student_id', sid).maybeSingle(),
+      sb.from('exam_results').select('*').eq('student_id', sid),
+      sb.from('exams').select('id, title, exam_date, max_score'),
+    ]);
+    const stu = check(st);
+    const a = check(att);
+    const em = Object.fromEntries(check(exams).map(x => [x.id, x]));
+    const results = check(res)
+      .map(r => ({ ...r, exam: em[r.exam_id] }))
+      .filter(r => r.exam)
+      .sort((x, y) => (x.exam.exam_date || '').localeCompare(y.exam.exam_date || ''));
+    const avg = results.length ? results.reduce((t, r) => t + Number(r.percent), 0) / results.length : null;
+    const lines = results.length
+      ? results.map(r => `- ${r.exam.title}: ${Number(r.score)} من ${Number(r.exam.max_score)} (${Number(r.percent).toFixed(1)}%) - ${letter(r.percent)}`).join('\n')
+      : '- لسه مفيش درجات';
+    const text = fill('summary', {
+      parent: parentOf(stu), student: stu.full_name,
+      attendance: a && a.attendance_pct != null ? Number(a.attendance_pct).toFixed(1) + '%' : '—',
+      absent: a?.absent_count ?? 0, late: a?.late_count ?? 0,
+      exams: lines, average: avg == null ? '—' : avg.toFixed(1) + '%',
+    });
+    const url = waUrl(stu.parent_phone, text);
+    if (w) w.location.href = url; else window.open(url, '_blank', 'noopener');
+    const { error } = await sb.from('parent_messages').insert({ student_id: sid, message_type: 'custom', body: text, sent_by: me.id });
+    if (error) fail(error); else toast('اتجهزت الرسالة واتسجلت');
+  } catch (e) {
+    if (w) w.close();
+    fail(e);
+  }
+};
 
 /* ---------- forms ---------- */
 const FORM = {
