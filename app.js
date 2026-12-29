@@ -352,7 +352,7 @@ VIEWS.scores = async (args) => {
       <td>${r ? pct(r.percent) : '—'}</td>
       <td>${r ? letter(r.percent) : '—'}</td>
       <td>${r ? `${r.rank_in_exam} / ${r.total_in_exam}` : '—'}</td>
-      <td>${r ? waButton(s.id, s.parent_phone, 'score', msg, 'إرسال الدرجة') : ''}</td>
+      <td></td>
     </tr>`;
   }).join('');
 
