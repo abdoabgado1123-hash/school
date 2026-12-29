@@ -229,6 +229,7 @@ function studentsTable(rows, att) {
     `${esc(s.parent_name || '')} ${esc(s.parent_phone)}`,
     pct(att[s.id]?.attendance_pct),
     `<div class="actions-inline">
+      ${waButton(s.id, s.parent_phone, 'custom', `السلام عليكم${s.parent_name ? ' أ/ ' + s.parent_name : ''}، ولي أمر الطالب ${s.full_name}. مع تحياتي.`, 'واتساب')}
       <button class="ghost small" type="button" data-act="editStudent" data-row="${esc(JSON.stringify(s))}">تعديل</button>
       <button class="danger small" type="button" data-act="delStudent" data-id="${esc(s.id)}">حذف</button>
     </div>`,
