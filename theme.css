@@ -66,3 +66,20 @@ label.tick input { width:22px; height:22px; margin:0; flex:none; }
 .sidebar .sb-title { color:var(--brand); }
 .bottom a.active { box-shadow:none; }
 @media (min-width:801px) { .fab { z-index:41; } .sidebar { padding-bottom:84px; } }
+
+/* ===== ألوان ١: كحلي وذهبي ===== */
+:root { --bg:#f7f7f5; --line:#e6e4dc; --brand:#14213d; --ink:#14213d; --muted:#5b6478; --gold:#f2a900; }
+h1, h2, a, th, .sidebar .sb-title, .sidebar .icon-btn, .topbar .burger { color:var(--brand); }
+th, .group-box { background:#f1efe8; }
+.stat { border-top-color:var(--gold); }
+.ghost { background:#f1efe8; border-color:var(--line); color:var(--brand); }
+.btn:hover { background:#0b1428; }
+.sidebar nav a.active, .sidebar nav a.active:hover { background:var(--brand); color:#fff; box-shadow:inset -4px 0 0 var(--gold); }
+.auth { background:linear-gradient(160deg,#0b1428,#14213d 60%,#2b3a5e); }
+.topbar .burger { border-color:var(--line); }
+.hero { background:linear-gradient(120deg,#22335c,#14213d); border-bottom:5px solid var(--gold); }
+.hero button, .fab { background:var(--gold); color:var(--brand); }
+.fab { box-shadow:0 8px 20px rgba(20,33,61,.3); }
+.item { border-bottom-color:#efede6; }
+.bottom a.active span { background:var(--gold); border-radius:999px; width:44px; margin:0 auto; }
+@media (max-width:800px) { .sidebar nav a.active { border-color:var(--brand); box-shadow:none; } }
