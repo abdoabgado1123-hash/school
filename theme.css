@@ -176,3 +176,18 @@ th, .group-box, .ghost { background:var(--soft); color:var(--brand); }
 @keyframes ring { 0% { opacity:.8; transform:scale(1); } 100% { opacity:0; transform:scale(1.7); } }
 @keyframes lift { 0% { transform:translateY(5px); } 60% { transform:translateY(-3px); } 100% { transform:none; } }
 @media (prefers-reduced-motion:reduce) { .bottom *, .bottom *::after { animation:none !important; transition:none !important; } }
+
+/* ===== نافذة بيانات الطالب ===== */
+.add-student { width:100%; min-height:46px; margin-bottom:12px; font-size:16px; }
+.sheet { position:fixed; inset:0; z-index:50; background:rgba(26,16,69,.45); display:grid; place-items:center; padding:14px; }
+.sheet[hidden] { display:none; }
+.sheet-box { width:min(420px,100%); max-height:88dvh; overflow-y:auto; background:#fff; border-radius:22px; padding:14px; }
+.sheet-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.sheet-head h2 { margin:0; font-size:16px; }
+.sheet-x { border:0; background:var(--soft); color:var(--brand); width:32px; height:32px; border-radius:10px; cursor:pointer; }
+.sheet .form-grid { grid-template-columns:1fr 1fr; gap:8px; }
+.sheet label { font-size:12px; gap:3px; }
+.sheet input, .sheet select { padding:7px 10px; min-height:40px; font-size:16px; border-radius:10px; }
+.sheet .actions { grid-column:1 / -1; flex-wrap:nowrap; margin-top:4px; }
+.sheet .actions .btn { flex:2 1 0; } .sheet .actions .ghost { flex:1 1 0; }
+.toast { z-index:60; }

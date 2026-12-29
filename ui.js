@@ -140,5 +140,33 @@
     if (e.target.closest('.fab')) open(nextLesson?.group_id, nextLesson?.lesson_date || todayISO());
   });
 
+  // فورم الطالب: مستخبي، ويفتح في نافذة صغيرة
+  function studentSheet() {
+    const form = $('#main form[data-form="student"]');
+    if (!form || form.closest('.sheet')) return;
+    const card = form.closest('.card');
+    const sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.hidden = true;
+    sheet.innerHTML = '<div class="sheet-box"><div class="sheet-head"><h2></h2><button type="button" class="sheet-x" aria-label="إغلاق">✕</button></div></div>';
+    const title = card.querySelector('h2');
+    sheet.querySelector('h2').textContent = 'بيانات الطالب';
+    title.remove();
+    sheet.firstChild.appendChild(form);
+    card.insertAdjacentHTML('beforebegin', '<button type="button" class="btn add-student">＋ إضافة طالب</button>');
+    card.after(sheet);
+    if (!card.children.length) card.remove();
+    sheet.addEventListener('click', e => { if (e.target === sheet || e.target.closest('.sheet-x')) sheet.hidden = true; });
+  }
+  new MutationObserver(studentSheet).observe($('#main'), { childList: true, subtree: true });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.add-student')) return;
+    ACT.resetStudent();
+    $('.sheet').hidden = false;
+  });
+  const fillStudent = ACT.editStudent;
+  ACT.editStudent = (el, e) => { $('.sheet').hidden = false; fillStudent(el, e); };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('.sheet')) $('.sheet').hidden = true; });
+
   if (me) route();
 })();
