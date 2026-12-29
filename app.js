@@ -273,7 +273,6 @@ VIEWS.attendance = async () => {
       </select></td>
       <td><input type="time" name="in_${s.id}" value="${esc(e?.check_in?.slice(0, 5) || '')}"></td>
       <td><input type="time" name="out_${s.id}" value="${esc(e?.check_out?.slice(0, 5) || '')}"></td>
-      <td>${pct(sm[s.id]?.attendance_pct)}</td>
       <td><div class="actions-inline">
         <button class="btn small" type="button" data-act="checkIn" data-sid="${s.id}" data-date="${date}">دخول الآن</button>
         <button class="ghost small" type="button" data-act="checkOut" data-sid="${s.id}" data-date="${date}">انصراف الآن</button>
@@ -292,7 +291,7 @@ VIEWS.attendance = async () => {
     <form data-form="attendance">
       <input type="hidden" name="date" value="${date}">
       ${list.length ? `<div class="table-wrap"><table>
-        <thead><tr><th>الطالب</th><th>الحالة</th><th>دخول</th><th>خروج</th><th>نسبة الحضور الكلية</th><th></th></tr></thead>
+        <thead><tr><th>الطالب</th><th>الحالة</th><th>دخول</th><th>خروج</th><th></th></tr></thead>
         <tbody>${rows}</tbody></table></div>
         <div class="actions"><button class="btn" type="submit">حفظ الحضور</button>
         <span class="muted">اسيب الحالة "—" لو الطالب مش في الحصة</span></div>`
