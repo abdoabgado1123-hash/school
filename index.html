@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<script>
+(function () {
+  function show(msg) {
+    var add = function () {
+      var p = document.createElement('pre');
+      p.style.cssText = 'margin:16px;padding:12px;white-space:pre-wrap;background:#fee;color:#900;border:1px solid #900;direction:ltr;text-align:left';
+      p.textContent = 'Error: ' + msg;
+      document.body.prepend(p);
+    };
+    document.body ? add() : document.addEventListener('DOMContentLoaded', add);
+  }
+  window.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && (t.src || t.href)) show('failed to load ' + (t.src || t.href));
+    else show(e.message + ' (' + e.filename + ':' + e.lineno + ')');
+  }, true);
+  setTimeout(function () {
+    var a = document.getElementById('auth'), b = document.getElementById('shell');
+    if (a && b && a.classList.contains('hidden') && b.classList.contains('hidden'))
+      show('blank after 8s | supabase: ' + typeof window.supabase + ' | app.js: ' + typeof window.boot);
+  }, 8000);
+  window.addEventListener('unhandledrejection', function (e) {
+    show((e.reason && e.reason.message) || e.reason);
+  });
+})();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مركز المدرس</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+
+<section id="auth" class="auth hidden">
+  <form data-form="login" class="auth-card">
+    <div class="auth-head">
+      <h1>تسجيل الدخول</h1>
+      <p class="sub">ادخل ببيانات حسابك</p>
+    </div>
+    <label>الإيميل<input type="email" name="email" required autocomplete="username" placeholder="name@example.com"></label>
+    <label>كلمة السر<input type="password" name="password" required autocomplete="current-password" placeholder="••••••••"></label>
+    <button class="btn big" type="submit">دخول</button>
+    <p class="help">الحسابات بيفتحها المدرس فقط.</p>
+  </form>
+</section>
+
+<div id="shell" class="shell hidden">
+  <div class="scrim" data-act="toggleNav"></div>
+  <aside class="sidebar">
+    <div class="sb-head">
+      <span class="sb-title">القائمة</span>
+      <button class="icon-btn mobile-only" type="button" data-act="toggleNav" aria-label="إغلاق">✕</button>
+    </div>
+    <nav id="nav"></nav>
+    <div class="sb-foot">
+      <div class="sb-user">
+        <span class="avatar" id="avatar"></span>
+        <div class="sb-meta"><b id="who"></b></div>
+        <button class="icon-btn" type="button" data-act="logout" aria-label="تسجيل الخروج" title="تسجيل الخروج">⏻</button>
+      </div>
+    </div>
+  </aside>
+  <div class="content">
+    <header class="topbar">
+      <div class="tb-user">
+        <span class="avatar tb-avatar" id="tbAvatar"></span>
+        <div class="tb-greet"><span class="tb-hi" id="greet"></span><b class="tb-name" id="tbName"></b></div>
+      </div>
+      <button class="burger" type="button" data-act="toggleNav" aria-label="القائمة">☰</button>
+    </header>
+    <main id="main" class="main"></main>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script src="app.js?v=20"></script>
+</body>
+</html>
