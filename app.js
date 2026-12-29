@@ -95,7 +95,7 @@ async function enter(uid) {
   me = data;
   $('#auth').classList.add('hidden');
   $('#shell').classList.remove('hidden');
-  $('#who').textContent = data.full_name;
+  $('#who').textContent = data.role === 'teacher' ? 'Teacher' : 'Student';
   if (!location.hash) location.hash = '#/dashboard';
   route();
 }
