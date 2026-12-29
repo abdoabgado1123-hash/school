@@ -96,6 +96,7 @@ async function enter(uid) {
   $('#auth').classList.add('hidden');
   $('#shell').classList.remove('hidden');
   $('#who').textContent = data.role === 'teacher' ? 'Teacher' : 'Student';
+  $('#avatar').textContent = (data.full_name || '?').trim().charAt(0).toUpperCase();
   if (!location.hash) location.hash = '#/dashboard';
   route();
 }
@@ -112,8 +113,11 @@ async function route() {
   const args = rest.map(decodeURIComponent);
   const q = new URLSearchParams(qs || '');
 
+  document.body.classList.remove('nav-open');
+  const cur = NAV.find(n => n[0] === page);
+  $('#tbTitle').textContent = cur ? cur[1] : '';
   $('#nav').innerHTML = me.role === 'teacher'
-    ? NAV.map(([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span>${icon}</span>${label}</a>`).join('')
+    ? NAV.map(([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span class="ico">${icon}</span><span>${label}</span></a>`).join('')
     : '';
 
   if (me.role !== 'teacher') {
@@ -481,6 +485,7 @@ async function gradeReport(gid) {
 
 /* ---------- actions (buttons) ---------- */
 const ACT = {
+  toggleNav: () => document.body.classList.toggle('nav-open'),
   logout: () => sb.auth.signOut(),
   toggleAuth: () => document.querySelectorAll('.auth-form').forEach(f => f.classList.toggle('hidden')),
   print: () => window.print(),
@@ -675,6 +680,22 @@ document.addEventListener('change', e => {
   const f = e.target.closest('[data-change]');
   if (f && CHANGE[f.dataset.change]) CHANGE[f.dataset.change](f);
 });
+// سحب من حافة الشاشة اليمين لليسار يفتح القايمة، وسحب لليمين يقفلها (موبايل بس)
+let touchStart = null;
+document.addEventListener('touchstart', e => {
+  const t = e.touches[0];
+  touchStart = { x: t.clientX, y: t.clientY };
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!touchStart || window.innerWidth > 800) return;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStart.x;
+  const dy = Math.abs(t.clientY - touchStart.y);
+  const open = document.body.classList.contains('nav-open');
+  if (!open && touchStart.x > window.innerWidth - 28 && dx < -60 && dy < 80) document.body.classList.add('nav-open');
+  if (open && dx > 60 && dy < 80) document.body.classList.remove('nav-open');
+  touchStart = null;
+}, { passive: true });
 window.addEventListener('hashchange', route);
 
 boot();
