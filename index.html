@@ -522,8 +522,8 @@ async function route() {
     : '';
 
   if (me.role !== 'teacher') {
-    $('#main').innerHTML = `<div class="card"><h2>أهلاً ${esc(me.full_name)}</h2>
-      <p class="muted">بوابة الطالب وولي الأمر هتتفتح قريباً. لحد ما تتفتح، المدرس هيبعتلك الدرجات والحضور على واتساب.</p></div>`;
+    const html = await studentHome();
+    if (seq === renderSeq) $('#main').innerHTML = html;
     return;
   }
 
@@ -1294,7 +1294,15 @@ async function usersApi(body) {
   return data;
 }
 async function usersView() {
-  const { users } = await usersApi({ action: 'list' });
+  const [{ users }, linksR, studentsR] = await Promise.all([
+    usersApi({ action: 'list' }),
+    sb.from('student_links').select('*'),
+    sb.from('students').select('id, full_name, grade_levels(name)').order('full_name'),
+  ]);
+  const links = Object.fromEntries(check(linksR).map(l => [l.user_id, String(l.student_id)]));
+  const students = check(studentsR);
+  const linkSelect = u => u.role === 'teacher' ? '—' : `<select data-change="linkStudent" data-uid="${esc(u.id)}">
+    <option value="">مش مربوط</option>${students.map(st => `<option value="${esc(st.id)}" ${String(st.id) === links[u.id] ? 'selected' : ''}>${esc(st.full_name)} - ${esc(st.grade_levels?.name)}</option>`).join('')}</select>`;
   return `
   <header class="page-head"><h1>المستخدمين</h1><a href="#/settings" class="ghost small">رجوع</a></header>
   <section class="card"><h2>مستخدم جديد</h2>
@@ -1306,8 +1314,8 @@ async function usersView() {
       <div class="actions"><button class="btn" type="submit">إنشاء الحساب</button></div>
     </form>
   </section>
-  <section class="card">${table(['الاسم', 'الإيميل', 'النوع', 'إجراءات'], users.map(u => [
-    esc(u.name || '—'), esc(u.email), ROLES[u.role] || '—',
+  <section class="card">${table(['الاسم', 'الإيميل', 'النوع', 'الطالب المرتبط', 'إجراءات'], users.map(u => [
+    esc(u.name || '—'), esc(u.email), ROLES[u.role] || '—', linkSelect(u),
     `<div class="actions-inline">
       <button class="ghost small" type="button" data-act="userPassword" data-id="${esc(u.id)}">كلمة سر جديدة</button>
       ${u.id === me.id ? '' : `<button class="danger small" type="button" data-act="userDelete" data-id="${esc(u.id)}">حذف</button>`}
@@ -1331,6 +1339,32 @@ ACT.userDelete = async (el) => {
   try { await usersApi({ action: 'delete', id: el.dataset.id }); toast('اتحذف الحساب'); route(); }
   catch (e) { fail(e); }
 };
+
+CHANGE.linkStudent = async (el) => {
+  const uid = el.dataset.uid;
+  const { error } = el.value
+    ? await sb.from('student_links').upsert({ user_id: uid, student_id: el.value })
+    : await sb.from('student_links').delete().eq('user_id', uid);
+  if (error) return fail(error);
+  toast(el.value ? 'اتربط الحساب بالطالب' : 'اتفك الربط');
+};
+
+/* ---------- صفحة الطالب وولي الأمر ---------- */
+async function studentHome() {
+  const { data: r, error } = await sb.rpc('my_report');
+  if (error) return '<div class="card">مقدرناش نجيب البيانات، كلم المدرس.</div>';
+  if (!r) return `<div class="card"><h2>أهلاً ${esc(me.full_name)}</h2><p class="muted">حسابك لسه مش مربوط بطالب، كلم المدرس.</p></div>`;
+  return `
+  <header class="page-head"><h1>${esc(r.name)}</h1><span class="muted">${esc(r.grade)}</span></header>
+  <div class="stats">
+    <div class="stat"><span>حضور</span><strong>${r.present}</strong></div>
+    <div class="stat"><span>غياب</span><strong>${r.absent}</strong></div>
+    <div class="stat"><span>تأخير</span><strong>${r.late}</strong></div>
+  </div>
+  <section class="card"><h2>درجاتي</h2>${table(['الامتحان', 'التاريخ', 'الدرجة', 'التقدير'], r.exams.map(x => [
+    esc(x.title), esc(x.date), `${esc(x.score)} من ${esc(x.max)}`, letter(x.score / x.max * 100),
+  ]))}</section>`;
+}
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', e => {
