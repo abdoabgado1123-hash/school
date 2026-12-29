@@ -6,38 +6,23 @@
 <title>مركز المدرس</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body>
 
 <section id="auth" class="auth hidden">
-  <div class="auth-wrap">
-    <div class="auth-art">
-      <img class="hero" src="hero.jpg?v=4" alt="طالب بيذاكر ومعاه أفكار وعلامات استفهام ورسوم بالبنفسجي">
+  <form data-form="login" class="auth-card">
+    <div class="auth-head">
+      <span class="auth-brand">Madri</span>
+      <h1>تسجيل الدخول</h1>
+      <p class="sub">ادخل ببيانات حسابك</p>
     </div>
-
-    <div class="auth-panel">
-      <form data-form="login" class="auth-form stack">
-        <h1>أهلاً بيك في <span class="accent">مركز المدرس</span> 🎉</h1>
-        <p class="sub">كمّل رحلتك في التعلم النهاردة، يلا بينا!</p>
-        <label>الإيميل<input type="email" name="email" required autocomplete="username" placeholder="اكتب إيميلك هنا"></label>
-        <label>كلمة السر<input type="password" name="password" required autocomplete="current-password" placeholder="اكتب كلمة السر"></label>
-        <button class="btn block big" type="submit">يلا نبدأ 🚀</button>
-        <p class="switch">لسه معندكش حساب؟ <button type="button" class="link-btn" data-act="toggleAuth">سجّل دلوقتي</button></p>
-      </form>
-
-      <form data-form="signup" class="auth-form stack hidden">
-        <h1>انضم لينا <span class="accent">دلوقتي</span> 🌟</h1>
-        <p class="sub">اعمل حسابك وابدأ أول خطوة في رحلتك</p>
-        <label>الاسم<input name="full_name" required placeholder="اسمك بالكامل"></label>
-        <label>الإيميل<input type="email" name="email" required autocomplete="username" placeholder="اكتب إيميلك هنا"></label>
-        <label>كلمة السر (6 حروف على الأقل)<input type="password" name="password" minlength="6" required autocomplete="new-password" placeholder="اختار كلمة سر"></label>
-        <button class="btn block big" type="submit">إنشاء الحساب ✨</button>
-        <p class="switch">عندك حساب بالفعل؟ <button type="button" class="link-btn" data-act="toggleAuth">ادخل من هنا</button></p>
-      </form>
-    </div>
-  </div>
+    <label>الإيميل<input type="email" name="email" required autocomplete="username" placeholder="name@example.com"></label>
+    <label>كلمة السر<input type="password" name="password" required autocomplete="current-password" placeholder="••••••••"></label>
+    <button class="btn big" type="submit">دخول</button>
+    <p class="help">الحسابات بيفتحها المدرس فقط.</p>
+  </form>
 </section>
 
 <div id="shell" class="shell hidden">
@@ -52,6 +37,6 @@
 
 <div id="toast" class="toast" role="status"></div>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
