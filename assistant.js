@@ -6,11 +6,13 @@
   const VERB = /^و?(جاب|جابت|حضر|حضرت|جه|جت|موجود|غاب|غابت|غايب|محضرش|ماحضرش|مجاش|ماجاش|دفع|دفعت|مدفعش|مادفعش|اتصلت|كلمت|ابعت|واتساب|درجته)$/;
   const PAGES = [['مواعيد', 'schedule'], ['مواعيدي', 'schedule'], ['الحضور', 'attendance'], ['الدرجات', 'scores'], ['الامتحانات', 'exams'], ['الصفوف', 'grades'], ['الطلبه', 'students'], ['الرسايل', 'messages'], ['الرسائل', 'messages'], ['التقارير', 'reports'], ['الاعدادات', 'settings'], ['الرئيسيه', 'dashboard'], ['الحصه', 'class']];
 
+  // أيقونة المساعد: موجة صوت ونجمة
+  const ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><g class="bars" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><path d="M5 14v6"/><path d="M10.5 10v14"/><path d="M16 6v22"/><path d="M21.500 13v10"/><path d="M27 15v5"/></g><path class="spark" fill="#ffd166" d="M25 1c.8 3.6 2 4.900 5.600 5.700-3.600.8-4.800 2-5.600 5.600-.8-3.600-2-4.800-5.600-5.600C23 5.900 24.200 4.600 25 1z"/></svg>';
   document.body.insertAdjacentHTML('beforeend', `
-    <button type="button" class="ai-fab" aria-label="المساعد الصوتي" hidden>🎙️</button>
+    <button type="button" class="ai-fab" aria-label="المساعد الصوتي" hidden>${ICON}</button>
     <div class="ai" hidden><div class="ai-head"><b>المساعد الصوتي</b><button type="button" class="ai-x" aria-label="إغلاق">✕</button></div>
       <div class="ai-out" aria-live="polite"></div>
-      <form class="ai-form"><button type="button" class="ai-mic" aria-label="اتكلم">🎙️</button><input name="t" placeholder="اتكلم أو اكتب الأمر" autocomplete="off"><button class="ai-go">تم</button></form></div>`);
+      <form class="ai-form"><button type="button" class="ai-mic" aria-label="اتكلم">${ICON}</button><input name="t" placeholder="اتكلم أو اكتب الأمر" autocomplete="off"><button class="ai-go">تم</button></form></div>`);
   const fab = $('.ai-fab'), box = $('.ai'), out = $('.ai-out');
   const show = () => { fab.hidden = !(me && me.role === 'teacher' && !$('#shell').classList.contains('hidden')); if (fab.hidden) box.hidden = true; };
   new MutationObserver(show).observe($('#nav'), { childList: true });
