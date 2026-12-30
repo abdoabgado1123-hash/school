@@ -170,3 +170,17 @@
 
   if (me) route();
 })();
+
+/* الجداول على الموبايل: كل صف كارت، وكل خانة فوقها اسم العمود */
+(function () {
+  function label() {
+    document.querySelectorAll('#main table').forEach(t => {
+      const heads = [...t.querySelectorAll('thead th')].map(h => h.textContent.trim());
+      if (!heads.length) return;
+      t.classList.add('cards');
+      t.querySelectorAll('tbody tr').forEach(r => [...r.children].forEach((c, i) => { if (i && heads[i]) c.dataset.l = heads[i]; }));
+    });
+  }
+  new MutationObserver(label).observe($('#main'), { childList: true, subtree: true });
+  label();
+})();

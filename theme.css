@@ -230,3 +230,15 @@ body:has(.ai:not([hidden])) .ai-fab { display:none; }
 @keyframes ai-glow { 0% { outline:3px solid rgba(155,107,230,.7); outline-offset:0; } 70%,100% { outline:3px solid rgba(155,107,230,0); outline-offset:10px; } }
 @keyframes ai-wave { from { transform:scaleY(.45); } to { transform:scaleY(1.15); } }
 @media (prefers-reduced-motion:reduce) { .ai-fab, .ai-mic.on, .ai-mic.on .bars path { animation:none; } }
+
+/* جداول على شكل كروت */
+@media (max-width:800px) {
+  table.cards, table.cards tbody, table.cards td { display:block; width:100%; min-width:0; }
+  table.cards thead { display:none; }
+  table.cards tbody tr { display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; padding:12px; margin-bottom:10px; border:1px solid var(--line); border-radius:16px; background:var(--bg); }
+  table.cards tbody tr[hidden], table.cards tbody tr[style*="none"] { display:none; }
+  table.cards td { border:0; padding:0; text-align:right; white-space:normal; overflow-wrap:anywhere; }
+  table.cards td:first-child { grid-column:1 / -1; font-weight:700; font-size:16px; }
+  table.cards td:last-child:not(:first-child):has(button, a) { grid-column:1 / -1; }
+  table.cards td[data-l]::before { content:attr(data-l); display:block; font-size:11px; font-weight:400; color:var(--muted); }
+}
