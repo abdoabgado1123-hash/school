@@ -1,6 +1,6 @@
 /* المساعد الصوتي: يدوّر على الطالب ويسجّل له بالأمر */
 (function () {
-  let sel = null, pending = null, undo = null, rec = null;
+  let sel = null, pending = null, undo = null, rec = null, examId = null;
   const norm = s => s.replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[؟?.،,!]/g, ' ').replace(/\s+/g, ' ').trim();
   const FILLER = /^(يا|هات|هاتلي|افتح|افتحلي|وريني|ورني|دور|دورلي|علي|عايز|عاوز|بيانات|البيانات|طالب|الطالب|طالبه|الطالبه|سجل|سجلي|ل|بتاع|بتاعت)$/;
   const VERB = /^و?(جاب|جابت|حضر|حضرت|جه|جت|موجود|غاب|غابت|غايب|محضرش|ماحضرش|مجاش|ماجاش|دفع|دفعت|مدفعش|مادفعش|اتصلت|كلمت|ابعت|واتساب|درجته)$/;
@@ -102,32 +102,66 @@
         if (created) check(await sb.from('exams').delete().eq('id', exam.id));
         else if (want !== Number(oldMax)) check(await sb.from('exams').update({ max_score: oldMax }).eq('id', exam.id));
       });
+      examId = exam.id;
       done.push(`جاب ${change.score} من ${want}`);
     }
     undo = async () => { for (const step of steps.reverse()) await step(); };
     return done.join('، ');
   }
 
-  async function handle(s, change) {
+  // يفتح الصفحة ويعلّم على الطالب فيها
+  function goTo(hash, find) {
+    if (location.hash === hash) route(); else location.hash = hash;
+    if (find) spot(find);
+  }
+  function spot(find) {
+    let tries = 0;
+    clearInterval(spot.t);
+    spot.t = setInterval(() => {
+      const el = find();
+      if (!el && ++tries < 40) return;
+      clearInterval(spot.t);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el.classList.add('ai-hit');
+      setTimeout(() => el.classList.remove('ai-hit'), 4000);
+    }, 150);
+  }
+  function openFor(s, change) {
+    if ('score' in change) return goTo('#/scores/' + examId, () => $(`#main input[name="sc_${s.id}"]`)?.closest('tr'));
+    if (!s.group_id) { attState.grade = s.grade_level_id; attState.date = todayISO(); return goTo('#/attendance', () => $(`#main [name="st_${s.id}"]`)?.closest('tr')); }
+    window.openClass(s.group_id, todayISO());
+    spot(() => $(`#main section[data-sid="${s.id}"]`));
+  }
+
+  async function handle(s, change, keepOpen) {
     sel = s; pending = null;
-    if (!Object.keys(change).length) return say(`دي بيانات ${s.full_name}`, await card(s));
+    if (!Object.keys(change).length) {
+      say(keepOpen ? `دوس على زرار واتساب تحت لولي أمر ${s.full_name}` : `دي بيانات ${s.full_name}`, await card(s));
+      box.classList.toggle('mini', !keepOpen);
+      return goTo('#/reports/student/' + s.id);
+    }
     const what = await record(s, change);
     await loadCodes();
     say(`سجلت لـ ${s.full_name}: ${what}`, await card(s) + '<button type="button" class="ghost ai-undo">تراجع</button>');
-    route();
+    box.classList.add('mini');
+    openFor(s, change);
   }
 
   async function run(raw) {
     const heard = raw.trim();
     if (!heard) return;
+    box.classList.remove('mini');
     try {
       await loadGrades(); await loadCodes(); await loadTemplates();
       let words = norm(heard).split(' ');
       const all = norm(heard);
       if (/(اضيف|ضيف|اضافه|زود) (طالب|طالبه)/.test(all)) {
+        if (location.hash !== '#/students') $('#main').innerHTML = '';
         location.hash = '#/students'; box.hidden = true;
         let tries = 0;
-        const t = setInterval(() => { const b = $('.add-student'); if (b || ++tries > 40) { clearInterval(t); b?.click(); } }, 100);
+        const name = heard.match(/(?:اسمه|اسمها|إسمه|إسمها)\s+(.+)$/)?.[1];
+        const t = setInterval(() => { const b = $('.add-student'); if (b || ++tries > 40) { clearInterval(t); b?.click(); if (b && name) $('.sheet [name=full_name]').value = name; } }, 100);
         return;
       }
       if (/^(مين )(اللي )?(ما ?دفعش|مدفعش|غاب|غايب)/.test(all)) {
@@ -161,21 +195,42 @@
       if (/(^| )و?(جاب|جابت)( |$)/.test(rest) && !('score' in change)) return say(`سمعت "${heard}" بس مفهمتش الدرجة، قولها تاني`);
       if (!matches.length) return say(aboutSelected ? 'قول اسم الطالب الأول' : `سمعت "${heard}" ومالقيتش طالب بالاسم ده. ${help}`);
       if (matches.length > 1) {
-        pending = { change, list: matches };
+        pending = { change, list: matches, wa: /واتساب|ابعت/.test(rest) };
         return say('في أكتر من طالب بالاسم ده، اختار:', matches.slice(0, 8).map((s, i) => `<button type="button" class="ghost ai-pick" data-i="${i}">${esc(s.full_name)}${tag(s.id)}</button>`).join(''));
       }
-      await handle(matches[0], change);
+      await handle(matches[0], change, /واتساب|ابعت/.test(rest));
     } catch (e) { say(e.message || 'حصلت مشكلة، ومش متأكد إن كل حاجة اتسجلت'); }
   }
 
+  // الزرار يتسحب لأي مكان، ومكانه بيتحفظ
+  function place(x, y) {
+    fab.style.left = Math.max(4, Math.min(innerWidth - 60, x)) + 'px';
+    fab.style.top = Math.max(4, Math.min(innerHeight - 60, y)) + 'px';
+    fab.style.bottom = 'auto';
+  }
+  let grab = null, dragged = false;
+  fab.addEventListener('pointerdown', e => { const r = fab.getBoundingClientRect(); grab = { dx: e.clientX - r.left, dy: e.clientY - r.top, x: e.clientX, y: e.clientY }; dragged = false; fab.setPointerCapture(e.pointerId); });
+  fab.addEventListener('pointermove', e => {
+    if (!grab || (!dragged && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 8)) return;
+    dragged = true; place(e.clientX - grab.dx, e.clientY - grab.dy);
+  });
+  const drop = () => {
+    if (grab && dragged) try { localStorage.setItem('aiFab', JSON.stringify([parseFloat(fab.style.left), parseFloat(fab.style.top)])); } catch {}
+    grab = null;
+  };
+  fab.addEventListener('pointerup', drop);
+  fab.addEventListener('pointercancel', drop);
+  try { const at = JSON.parse(localStorage.getItem('aiFab')); if (at) place(...at); } catch {}
+
   document.addEventListener('click', async e => {
-    if (e.target.closest('.ai-fab')) { box.hidden = false; if (!out.innerHTML) out.innerHTML = `<p>${esc(help)}</p>`; return listen(); }
+    if (e.target.closest('.ai-fab') && dragged) { dragged = false; return; }
+    if (e.target.closest('.ai-fab')) { box.hidden = false; box.classList.remove('mini'); if (!out.innerHTML) out.innerHTML = `<p>${esc(help)}</p>`; return listen(); }
     if (e.target.closest('.ai-x')) { box.hidden = true; rec?.abort(); window.speechSynthesis?.cancel(); sel = pending = undo = null; out.innerHTML = ''; return; }
     if (e.target.closest('.ai-mic')) return listen();
     const pick = e.target.closest('.ai-pick');
     try {
-      if (pick && pending) return await handle(pending.list[Number(pick.dataset.i)], pending.change);
-      if (e.target.closest('.ai-undo') && undo) { const u = undo; undo = null; await u(); say('رجعت آخر تسجيل', await card(sel)); route(); }
+      if (pick && pending) return await handle(pending.list[Number(pick.dataset.i)], pending.change, pending.wa);
+      if (e.target.closest('.ai-undo') && undo) { const u = undo; undo = null; await u(); say('رجعت آخر تسجيل', await card(sel)); box.classList.add('mini'); route(); }
     } catch (err) { say(err.message || 'حصلت مشكلة'); }
   });
   // المرحلة دي قبل معالج الفورم العام بتاع الموقع
