@@ -69,14 +69,15 @@
         const n = norm(st.full_name).split(' ');
         const k = n.findIndex((w, j) => (j ? words[i + j] : words[i]?.replace(/^و/, '')) !== w && words[i + j] !== w);
         const len = k < 0 ? n.length : k;
-        if (len >= Math.min(2, n.length)) { found.push({ i, len, st }); break; }
+        const onlyOne = list.filter(x => norm(x.full_name).split(' ')[0] === n[0]).length === 1;
+        if (len >= Math.min(2, n.length) || (len === 1 && onlyOne)) { found.push({ i, len, st }); break; }
       }
       if (found.at(-1)?.i === i) i += found.at(-1).len - 1;
     }
-    return found.map((f, x) => ({
-      student: f.st,
-      change: parseCommand('x ' + words.slice(f.i + f.len, found[x + 1]?.i).join(' '), [{ name: 'x' }]).change,
-    }));
+    return found.map((f, x) => {
+      const rest = words.slice(f.i + f.len, found[x + 1]?.i).join(' ');
+      return { student: f.st, rest, change: parseCommand('x ' + rest, [{ name: 'x' }]).change };
+    });
   }
   async function many(parts) {
     const done = [], failed = [], undos = [];
@@ -90,6 +91,16 @@
     route();
     if (!failed.length) later(7000);
   }
+  // لو في كلمة مش مفهومة (ممكن تكون اسم طالب تاني) أو كلام متناقض، منسجلش حاجة
+  function doubt(rest) {
+    const t = rest.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/(^| )(و?)ما (?=دفع|حضر|جا|جت)/g, '$1$2ما').split(' ').filter(Boolean);
+    const odd = t.find(w => !KNOWN.test(w) && !FILLER.test(w) && !/^و?(ما|م)(دفعت?ش|حضرت?ش|جاش|جتش)$/.test(w) && !/^و(سجل|سجلي)$/.test(w));
+    if (odd) return `مفهمتش كلمة "${odd}"، فمسجلتش حاجة. قول تاني، والاسم من جزأين`;
+    const has = re => t.some(w => re.test(w));
+    if (has(/^و?(حضر|حضرت|جه|جت|موجود)$/) && has(/^و?(غاب|غابت|غايب|محضرش|ماحضرش|مجاش|ماجاش|ماحضرتش|محضرتش|مجتش|ماجتش)$/)) return 'سمعت حضر وغاب مع بعض، فمسجلتش حاجة. قول كل طالب باسمه من جزأين';
+    return '';
+  }
+
   // الرسالة الصغيرة تختفي لوحدها
   function later(ms) {
     clearTimeout(later.t);
@@ -291,7 +302,10 @@
       const rest = words.join(' ');
       const list = (await students()).map(x => ({ ...x, name: x.full_name }));
       const parts = splitByNames(rest, list);
-      if (parts.length > 1) return await many(parts);
+      if (parts.length > 1) {
+        const bad = parts.map(x => doubt(x.rest)).find(Boolean);
+        return bad ? say(bad) : await many(parts);
+      }
       let matches = findByName(rest, list);
       const change = parseCommand('x ' + rest, [{ name: 'x' }]).change;
       const hasAction = Object.keys(change).length || /(^| )و?(اتصلت|كلمت|ابعت|واتساب|جاب|جابت)/.test(rest);
@@ -309,6 +323,12 @@
         return say(`سمعت "${heard}" ومفهمتش. قول تاني أو اختار القسم:`, `<div class="ai-chips">${SECTIONS.map(x => `<button type="button" class="ghost ai-go-to" data-to="${x[0]}">${x[1]}</button>`).join('')}</div>`);
       }
       if (aboutSelected) matches = sel ? [sel] : [];
+      if (hasAction && matches.length) {
+        // نشيل أجزاء الاسم ونتأكد إن الباقي كله مفهوم
+        const names = matches.flatMap(x => norm(x.full_name).split(' '));
+        const bad = doubt(words.filter(w => !names.includes(w) && !names.includes(plain(w))).join(' '));
+        if (bad) return say(bad);
+      }
       if (/(^| )و?(اتصلت|كلمت)/.test(rest)) change.called = true;
       if (/(^| )و?(جاب|جابت)( |$)/.test(rest) && !('score' in change)) return say(`سمعت "${heard}" بس مفهمتش الدرجة، قولها تاني`);
       if (!matches.length) return say('قول اسم الطالب الأول');
