@@ -6,20 +6,47 @@
   const VERB = /^و?(جاب|جابت|حضر|حضرت|جه|جت|موجود|غاب|غابت|غايب|محضرش|ماحضرش|مجاش|ماجاش|دفع|دفعت|مدفعش|مادفعش|اتصلت|كلمت|ابعت|واتساب|درجته)$/;
   const SECTIONS = [
     ['schedule', 'مواعيدي', /مواعيد|ميعاد|معاد|جدول|(^| )(ال|لل)?حصص( |$)/],
-    ['class', 'الحصة', /(^| )(ال|لل)?حصه( |$)/],
     ['attendance', 'الحضور', /حضور|غياب/],
+    ['class', 'الحصة', /(^| )(ال|لل)?حصه( |$)/],
     ['scores', 'الدرجات', /درجات/],
     ['exams', 'الامتحانات', /امتحان/],
     ['grades', 'الصفوف', /صفوف|مجموعات|المجاميع|فرق/],
     ['messages', 'رسائل أولياء الأمور', /رسايل|رسائل|اولياء/],
     ['reports', 'التقارير', /تقارير|تقرير/],
     ['settings', 'الإعدادات', /اعدادات|ضبط|الظبط/],
-    ['students', 'الطلبة', /طلبه|طلاب|تلاميذ/],
+    ['students', 'الطلبة', /طلبه|طلاب|تلاميذ|(^| )(ال|لل)طالب( |$)/],
     ['dashboard', 'الرئيسية', /رئيسيه|البيت|اول صفحه/],
   ];
   // كلمات ممكن تتقال مع أمر على آخر طالب من غير ما يتقال اسمه
   const KNOWN = /^(و?(جاب|جابت|حضر|حضرت|جه|جت|موجود|غاب|غابت|غايب|محضرش|ماحضرش|مجاش|ماجاش|دفع|دفعت|مدفعش|مادفعش|اتصلت|كلمت|ابعت|واتساب)|و?ل?درجته|من|هو|هي|كمان|برضه|خلاص|النهارده|فودافون|كاش|ولي|الامر|امره|ابوه|بتاعه|بتاعته|رساله|ما|لا|صفر|واحد|اتنين|تلاته|اربعه|خمسه|سته|سبعه|تمانيه|تسعه|عشره|[\u0600-\u06FF]+تاشر|حداشر|عشرين|\d+(\.\d+)?)$/;
   const plain = w => w.replace(/^و(?=.{3})/, '');
+
+  // تصحيح الكلمات اللي السمع بيغلط فيها بحرف أو حرفين
+  function distance(a, b) {
+    let row = [...Array(b.length + 1).keys()];
+    for (let i = 1; i <= a.length; i++) {
+      let prev = row[0]; row[0] = i;
+      for (let j = 1; j <= b.length; j++) { const t = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] !== b[j - 1])); prev = t; }
+    }
+    return row[b.length];
+  }
+  const near = (a, b) => Math.min(a.length, b.length) >= 4 && distance(a, b) <= (b.length >= 7 ? 2 : 1);
+  const VOCAB = ['مواعيدي', 'مواعيد', 'ميعاد', 'جدول', 'الحصص', 'الحصه', 'الحضور', 'حضور', 'الغياب', 'الدرجات', 'درجات', 'الامتحانات', 'الصفوف', 'المجموعات', 'الطلبه', 'الطلاب', 'الطالب', 'الرسايل', 'الرسائل', 'التقارير', 'الاعدادات', 'الرئيسيه'];
+  const spell = t => t.split(' ').map(w => VOCAB.includes(w) ? w : VOCAB.find(v => near(w, v)) || w).join(' ');
+  // أسامي قريبة من اللي اتسمع: منعرضها للاختيار ومنسجلش عليها لوحدنا
+  function similar(words, list) {
+    return list.filter(st => norm(st.full_name).split(' ').some(part => words.some(w => near(w, part))));
+  }
+  // المتصفح بيدّي كذا احتمال للي سمعه، فنختار أقربهم لكلام البرنامج
+  async function best(options) {
+    const list = await students();
+    const score = t => {
+      const n = norm(t);
+      return (findByName(n, list).length ? 4 : 0) + (SECTIONS.some(x => x[2].test(n)) ? 2 : 0)
+        + (/(^| )و?(جاب|حضر|غاب|دفع|اتصلت)/.test(n) ? 1 : 0);
+    };
+    return options.reduce((a, b) => score(b) > score(a) ? b : a);
+  }
 
   // يدوّر على اسم طالب في أي مكان في الجملة
   function findByName(text, list) {
@@ -67,8 +94,8 @@
     if (!R) return say('المتصفح ده مش بيدعم الصوت. افتح الموقع من كروم، أو اكتب الأمر.');
     if (rec) return rec.stop();
     window.speechSynthesis?.cancel();
-    rec = new R(); rec.lang = 'ar-EG'; rec.interimResults = false;
-    rec.onresult = e => run(e.results[0][0].transcript);
+    rec = new R(); rec.lang = 'ar-EG'; rec.interimResults = false; rec.maxAlternatives = 5;
+    rec.onresult = async e => { const all = [...e.results[0]].map(a => a.transcript); run(await best(all).catch(() => all[0])); };
     rec.onerror = e => { out.innerHTML = `<p>${e.error === 'not-allowed' ? 'اسمح للموقع يستخدم المايك' : 'مسمعتش كويس، دوس على المايك وقول تاني'}</p>`; };
     rec.onend = () => { rec = null; $('.ai-mic').classList.remove('on'); };
     $('.ai-mic').classList.add('on'); out.innerHTML = '<p>سامعك...</p>';
@@ -178,6 +205,19 @@
       box.classList.toggle('mini', !keepOpen);
       return goTo('#/reports/student/' + s.id);
     }
+    pending = { change, list: [s], confirm: true };
+    const parts = [];
+    if ('present' in change) parts.push(change.present ? 'حضر' : 'غاب');
+    if ('paid' in change) parts.push(change.paid ? 'دفع' : 'ما دفعش');
+    if (change.called) parts.push('اتصلت بولي الأمر');
+    if ('score' in change) parts.push(`جاب ${change.score}` + (change.max_score ? ` من ${change.max_score}` : ''));
+    say(`هسجّل لـ ${s.full_name}: ${parts.join('، ')}. تمام؟`, '<div class="ai-actions"><button type="button" class="ai-yes">✓ تمام</button><button type="button" class="ghost ai-no">إلغاء</button></div>');
+    box.classList.remove('mini');
+  }
+  async function commit() {
+    if (!pending?.confirm) return;
+    const { change, list: [s] } = pending;
+    pending = null;
     const what = await record(s, change);
     await loadCodes();
     say(`سجلت لـ ${s.full_name}: ${what}`, await card(s) + '<button type="button" class="ghost ai-undo">تراجع</button>');
@@ -191,8 +231,13 @@
     box.classList.remove('mini');
     try {
       await loadGrades(); await loadCodes(); await loadTemplates();
-      let words = norm(heard).split(' ');
-      const all = norm(heard);
+      const all = spell(norm(heard));
+      let words = all.split(' ');
+      if (pending?.confirm) {
+        if (/^(تمام|اه|ايوه|ايوا|صح|ماشي|سجل|اكد)( |$)/.test(all)) return await commit();
+        pending = null;
+        if (/^(لا|الغي|الغاء|بلاش)$/.test(all)) return say('لغيتها، ومتسجلش حاجة');
+      }
       if (/(اضيف|ضيف|اضافه|زود) (طالب|طالبه)/.test(all)) {
         if (location.hash !== '#/students') $('#main').innerHTML = '';
         location.hash = '#/students'; box.hidden = true;
@@ -232,7 +277,12 @@
         const found = SECTIONS.find(x => x[2].test(all));
         const asked = /رجع|دخل|ادخل|خش|ودي|روح|افتح|وري|ورن|اعرض|هات|طلع|عايز|عاوز|انقل|قسم|صفحه|شوف/.test(all) || words.length <= 2;
         if (found && asked) return open('#/' + found[0], found[1]);
-        return say(`سمعت "${heard}" ومفهمتش. قول مثلاً: "دخلني على الطلبة"، "افتح مواعيدي"، "هات محمد أحمد"، أو "محمد أحمد حضر".`);
+        const close = similar(words, list);
+        if (close.length) {
+          pending = { change, list: close, wa: /واتساب|ابعت/.test(rest) };
+          return say(`سمعت "${heard}". تقصد مين؟`, close.slice(0, 6).map((x, i) => `<button type="button" class="ghost ai-pick" data-i="${i}">${esc(x.full_name)}${tag(x.id)}</button>`).join(''));
+        }
+        return say(`سمعت "${heard}" ومفهمتش. قول تاني أو اختار القسم:`, `<div class="ai-chips">${SECTIONS.map(x => `<button type="button" class="ghost ai-go-to" data-to="${x[0]}">${x[1]}</button>`).join('')}</div>`);
       }
       if (aboutSelected) matches = sel ? [sel] : [];
       if (/(^| )و?(اتصلت|كلمت)/.test(rest)) change.called = true;
@@ -273,6 +323,10 @@
     if (e.target.closest('.ai-mic')) return listen();
     const pick = e.target.closest('.ai-pick');
     try {
+      if (e.target.closest('.ai-yes')) return await commit();
+      if (e.target.closest('.ai-no')) { pending = null; return say('لغيتها، ومتسجلش حاجة'); }
+      const to = e.target.closest('.ai-go-to');
+      if (to) return open('#/' + to.dataset.to, to.textContent);
       if (pick && pending) return await handle(pending.list[Number(pick.dataset.i)], pending.change, pending.wa);
       if (e.target.closest('.ai-undo') && undo) { const u = undo; undo = null; await u(); say('رجعت آخر تسجيل', await card(sel)); box.classList.add('mini'); route(); }
     } catch (err) { say(err.message || 'حصلت مشكلة'); }
