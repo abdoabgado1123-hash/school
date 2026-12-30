@@ -61,6 +61,41 @@
     return hits;
   }
 
+  // "محمد أحمد حضر وسارة علي غابت" تتقسم أمر لكل طالب
+  function splitByNames(text, list) {
+    const words = text.split(' '), found = [];
+    for (let i = 0; i < words.length; i++) {
+      for (const st of list) {
+        const n = norm(st.full_name).split(' ');
+        const k = n.findIndex((w, j) => (j ? words[i + j] : words[i]?.replace(/^و/, '')) !== w && words[i + j] !== w);
+        const len = k < 0 ? n.length : k;
+        if (len >= Math.min(2, n.length)) { found.push({ i, len, st }); break; }
+      }
+      if (found.at(-1)?.i === i) i += found.at(-1).len - 1;
+    }
+    return found.map((f, x) => ({
+      student: f.st,
+      change: parseCommand('x ' + words.slice(f.i + f.len, found[x + 1]?.i).join(' '), [{ name: 'x' }]).change,
+    }));
+  }
+  async function many(parts) {
+    const done = [], failed = [], undos = [];
+    for (const { student, change } of parts) {
+      if (!Object.keys(change).length) { failed.push(`${student.full_name}: مفهمتش المطلوب`); continue; }
+      try { done.push(`${student.full_name} ${await record(student, change)}`); undos.push(undo); sel = student; }
+      catch (e) { failed.push(`${student.full_name}: ${e.message}`); }
+    }
+    undo = async () => { for (const u of undos.reverse()) await u(); };
+    say([done.length ? 'سجلت: ' + done.join(' · ') : '', ...failed].filter(Boolean).join(' · '), undos.length ? '<button type="button" class="ghost ai-undo">تراجع</button>' : '');
+    route();
+    if (!failed.length) later(7000);
+  }
+  // الرسالة الصغيرة تختفي لوحدها
+  function later(ms) {
+    clearTimeout(later.t);
+    later.t = setTimeout(() => { if (box.classList.contains('quick') && !rec) box.hidden = true; }, ms);
+  }
+
   function open(hash, label) {
     box.hidden = true;
     if (location.hash === hash) route(); else location.hash = hash;
@@ -91,14 +126,17 @@
 
   function listen() {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    box.hidden = false;
+    box.classList.remove('mini');
+    box.classList.toggle('quick', !!R);
     if (!R) return say('المتصفح ده مش بيدعم الصوت. افتح الموقع من كروم، أو اكتب الأمر.');
     if (rec) return rec.stop();
     window.speechSynthesis?.cancel();
     rec = new R(); rec.lang = 'ar-EG'; rec.interimResults = false; rec.maxAlternatives = 5;
     rec.onresult = async e => { const all = [...e.results[0]].map(a => a.transcript); run(await best(all).catch(() => all[0])); };
     rec.onerror = e => { out.innerHTML = `<p>${e.error === 'not-allowed' ? 'اسمح للموقع يستخدم المايك' : 'مسمعتش كويس، دوس على المايك وقول تاني'}</p>`; };
-    rec.onend = () => { rec = null; $('.ai-mic').classList.remove('on'); };
-    $('.ai-mic').classList.add('on'); out.innerHTML = '<p>سامعك...</p>';
+    rec.onend = () => { rec = null; $('.ai-mic').classList.remove('on'); fab.classList.remove('on'); };
+    $('.ai-mic').classList.add('on'); fab.classList.add('on'); out.innerHTML = '<p>سامعك...</p>'; clearTimeout(later.t);
     rec.start();
   }
 
@@ -203,26 +241,15 @@
     if (!Object.keys(change).length) {
       say(keepOpen ? `دوس على زرار واتساب تحت لولي أمر ${s.full_name}` : `دي بيانات ${s.full_name}`, await card(s));
       box.classList.toggle('mini', !keepOpen);
+      if (!keepOpen) later(4000);
       return goTo('#/reports/student/' + s.id);
     }
-    pending = { change, list: [s], confirm: true };
-    const parts = [];
-    if ('present' in change) parts.push(change.present ? 'حضر' : 'غاب');
-    if ('paid' in change) parts.push(change.paid ? 'دفع' : 'ما دفعش');
-    if (change.called) parts.push('اتصلت بولي الأمر');
-    if ('score' in change) parts.push(`جاب ${change.score}` + (change.max_score ? ` من ${change.max_score}` : ''));
-    say(`هسجّل لـ ${s.full_name}: ${parts.join('، ')}. تمام؟`, '<div class="ai-actions"><button type="button" class="ai-yes">✓ تمام</button><button type="button" class="ghost ai-no">إلغاء</button></div>');
-    box.classList.remove('mini');
-  }
-  async function commit() {
-    if (!pending?.confirm) return;
-    const { change, list: [s] } = pending;
-    pending = null;
     const what = await record(s, change);
     await loadCodes();
     say(`سجلت لـ ${s.full_name}: ${what}`, await card(s) + '<button type="button" class="ghost ai-undo">تراجع</button>');
     box.classList.add('mini');
     openFor(s, change);
+    later(7000);
   }
 
   async function run(raw) {
@@ -233,11 +260,6 @@
       await loadGrades(); await loadCodes(); await loadTemplates();
       const all = spell(norm(heard));
       let words = all.split(' ');
-      if (pending?.confirm) {
-        if (/^(تمام|اه|ايوه|ايوا|صح|ماشي|سجل|اكد)( |$)/.test(all)) return await commit();
-        pending = null;
-        if (/^(لا|الغي|الغاء|بلاش)$/.test(all)) return say('لغيتها، ومتسجلش حاجة');
-      }
       if (/(اضيف|ضيف|اضافه|زود) (طالب|طالبه)/.test(all)) {
         if (location.hash !== '#/students') $('#main').innerHTML = '';
         location.hash = '#/students'; box.hidden = true;
@@ -268,6 +290,8 @@
       while (words.length && FILLER.test(words[0])) words.shift();
       const rest = words.join(' ');
       const list = (await students()).map(x => ({ ...x, name: x.full_name }));
+      const parts = splitByNames(rest, list);
+      if (parts.length > 1) return await many(parts);
       let matches = findByName(rest, list);
       const change = parseCommand('x ' + rest, [{ name: 'x' }]).change;
       const hasAction = Object.keys(change).length || /(^| )و?(اتصلت|كلمت|ابعت|واتساب|جاب|جابت)/.test(rest);
@@ -318,13 +342,11 @@
 
   document.addEventListener('click', async e => {
     if (e.target.closest('.ai-fab') && dragged) { dragged = false; return; }
-    if (e.target.closest('.ai-fab')) { box.hidden = false; box.classList.remove('mini'); if (!out.innerHTML) out.innerHTML = `<p>${esc(help)}</p>`; return listen(); }
+    if (e.target.closest('.ai-fab')) { return listen(); }
     if (e.target.closest('.ai-x')) { box.hidden = true; rec?.abort(); window.speechSynthesis?.cancel(); sel = pending = undo = null; out.innerHTML = ''; return; }
     if (e.target.closest('.ai-mic')) return listen();
     const pick = e.target.closest('.ai-pick');
     try {
-      if (e.target.closest('.ai-yes')) return await commit();
-      if (e.target.closest('.ai-no')) { pending = null; return say('لغيتها، ومتسجلش حاجة'); }
       const to = e.target.closest('.ai-go-to');
       if (to) return open('#/' + to.dataset.to, to.textContent);
       if (pick && pending) return await handle(pending.list[Number(pick.dataset.i)], pending.change, pending.wa);

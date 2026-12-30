@@ -216,7 +216,7 @@ th, .group-box, .ghost { background:var(--soft); color:var(--brand); }
 .ai.mini .ai-actions { margin:0; } .ai.mini .ai-actions .wa { flex:1; }
 .ai-hit { outline:3px solid #9b6be6; outline-offset:2px; background:#efe7fd !important; border-radius:14px; }
 @media (max-width:800px) { .ai.mini { bottom:76px; } }
-body:has(.ai:not([hidden])) .ai-fab { display:none; }
+body:has(.ai:not([hidden]):not(.quick)) .ai-fab { display:none; }
 /* أيقونة المساعد */
 .ai-fab { width:62px; height:62px; border-radius:22px; padding:0; display:grid; place-items:center; background:linear-gradient(145deg,#b07cff 0%,#6a2fc8 45%,#1a1045 100%); border:2px solid rgba(255,255,255,.85); box-shadow:0 10px 24px rgba(43,29,107,.45), inset 0 1px 6px rgba(255,255,255,.35); animation:ai-glow 2.6s ease-out infinite; }
 .ai-fab[hidden] { display:none; }
@@ -246,3 +246,17 @@ body:has(.ai:not([hidden])) .ai-fab { display:none; }
 .ai-chips .ghost { padding:6px 12px; }
 .ai-yes { flex:2; border:0; border-radius:12px; min-height:46px; background:#1c7a45; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
 .ai-no { flex:1; }
+/* الوضع السريع: رسالة صغيرة فوق والزرار العايم فاضل مكانه */
+.ai.quick { top:10px; bottom:auto; }
+@media (max-width:800px) { .ai.quick, .ai.quick.mini { bottom:auto; } }
+.ai.quick .ai-form, .ai.quick .ai-head b { display:none; }
+.ai.quick .ai-head { position:absolute; left:10px; top:10px; }
+.ai.quick .ai-out { padding-left:40px; }
+.ai-fab.on { background:#c53030; }
+/* الوضع السريع: رسالة صغيرة فوق والزرار العايم فاضل مكانه */
+.ai.quick { top:10px; bottom:auto; }
+@media (max-width:800px) { .ai.quick, .ai.quick.mini { bottom:auto; } }
+.ai.quick .ai-form, .ai.quick .ai-head b { display:none; }
+.ai.quick .ai-head { position:absolute; left:10px; top:10px; }
+.ai.quick .ai-out { padding-left:40px; }
+.ai-fab.on { background:#c53030; }
