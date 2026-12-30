@@ -2,9 +2,44 @@
 (function () {
   let sel = null, pending = null, undo = null, rec = null, examId = null;
   const norm = s => s.replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[؟?.،,!]/g, ' ').replace(/\s+/g, ' ').trim();
-  const FILLER = /^(يا|هات|هاتلي|افتح|افتحلي|وريني|ورني|دور|دورلي|علي|عايز|عاوز|بيانات|البيانات|طالب|الطالب|طالبه|الطالبه|سجل|سجلي|ل|بتاع|بتاعت)$/;
+  const FILLER = /^(ان|خلي|اكتب|قول|سجللي|لو|سمحت|كلود|عم|بقي|دخلني|دخلنى|وديني|ادخل|عايز|اشوف|يا|هات|هاتلي|افتح|افتحلي|وريني|ورني|دور|دورلي|علي|عايز|عاوز|بيانات|البيانات|طالب|الطالب|طالبه|الطالبه|سجل|سجلي|ل|بتاع|بتاعت)$/;
   const VERB = /^و?(جاب|جابت|حضر|حضرت|جه|جت|موجود|غاب|غابت|غايب|محضرش|ماحضرش|مجاش|ماجاش|دفع|دفعت|مدفعش|مادفعش|اتصلت|كلمت|ابعت|واتساب|درجته)$/;
-  const PAGES = [['مواعيد', 'schedule'], ['مواعيدي', 'schedule'], ['الحضور', 'attendance'], ['الدرجات', 'scores'], ['الامتحانات', 'exams'], ['الصفوف', 'grades'], ['الطلبه', 'students'], ['الرسايل', 'messages'], ['الرسائل', 'messages'], ['التقارير', 'reports'], ['الاعدادات', 'settings'], ['الرئيسيه', 'dashboard'], ['الحصه', 'class']];
+  const SECTIONS = [
+    ['schedule', 'مواعيدي', /مواعيد|ميعاد|معاد|جدول|(^| )(ال|لل)?حصص( |$)/],
+    ['class', 'الحصة', /(^| )(ال|لل)?حصه( |$)/],
+    ['attendance', 'الحضور', /حضور|غياب/],
+    ['scores', 'الدرجات', /درجات/],
+    ['exams', 'الامتحانات', /امتحان/],
+    ['grades', 'الصفوف', /صفوف|مجموعات|المجاميع|فرق/],
+    ['messages', 'رسائل أولياء الأمور', /رسايل|رسائل|اولياء/],
+    ['reports', 'التقارير', /تقارير|تقرير/],
+    ['settings', 'الإعدادات', /اعدادات|ضبط|الظبط/],
+    ['students', 'الطلبة', /طلبه|طلاب|تلاميذ/],
+    ['dashboard', 'الرئيسية', /رئيسيه|البيت|اول صفحه/],
+  ];
+  // كلمات ممكن تتقال مع أمر على آخر طالب من غير ما يتقال اسمه
+  const KNOWN = /^(و?(جاب|جابت|حضر|حضرت|جه|جت|موجود|غاب|غابت|غايب|محضرش|ماحضرش|مجاش|ماجاش|دفع|دفعت|مدفعش|مادفعش|اتصلت|كلمت|ابعت|واتساب)|و?ل?درجته|من|هو|هي|كمان|برضه|خلاص|النهارده|فودافون|كاش|ولي|الامر|امره|ابوه|بتاعه|بتاعته|رساله|ما|لا|صفر|واحد|اتنين|تلاته|اربعه|خمسه|سته|سبعه|تمانيه|تسعه|عشره|[\u0600-\u06FF]+تاشر|حداشر|عشرين|\d+(\.\d+)?)$/;
+  const plain = w => w.replace(/^و(?=.{3})/, '');
+
+  // يدوّر على اسم طالب في أي مكان في الجملة
+  function findByName(text, list) {
+    const hay = ' ' + text + ' ';
+    let best = 0, hits = [];
+    for (const st of list) {
+      const n = norm(st.full_name).split(' ');
+      let k = n.length;
+      while (k && !hay.includes(' ' + n.slice(0, k).join(' ') + ' ')) k--;
+      if (k > best) { best = k; hits = [st]; } else if (k && k === best) hits.push(st);
+    }
+    return hits;
+  }
+
+  function open(hash, label) {
+    box.hidden = true;
+    if (location.hash === hash) route(); else location.hash = hash;
+    toast('فتحتلك ' + label);
+    if (window.speechSynthesis) { const u = new SpeechSynthesisUtterance('فتحتلك ' + label); u.lang = 'ar-EG'; speechSynthesis.cancel(); speechSynthesis.speak(u); }
+  }
 
   // أيقونة المساعد: موجة صوت ونجمة
   const ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><g class="bars" stroke="#fff" stroke-width="2.8" stroke-linecap="round"><path d="M5 14v6"/><path d="M10.5 10v14"/><path d="M16 6v22"/><path d="M21.500 13v10"/><path d="M27 15v5"/></g><path class="spark" fill="#ffd166" d="M25 1c.8 3.6 2 4.900 5.600 5.700-3.600.8-4.800 2-5.600 5.600-.8-3.600-2-4.800-5.600-5.600C23 5.900 24.200 4.600 25 1z"/></svg>';
@@ -178,24 +213,31 @@
         const names = list.filter(s => came.includes(s.id) && !paid.includes(s.id)).map(s => s.full_name);
         return say(names.length ? 'حضروا ولسه ما دفعوش: ' + names.join('، ') : 'مفيش حد من اللي حضروا النهاردة عليه فلوس');
       }
-      while (words.length && FILLER.test(words[0])) words.shift();
-      const page = words.length <= 2 && PAGES.find(p => words.join(' ') === p[0] || words.join(' ') === 'صفحه ' + p[0]);
-      if (page) { location.hash = '#/' + page[1]; box.hidden = true; return; }
-
-      // لو الجملة بادئة بفعل يبقى الكلام عن آخر طالب اتفتح
-      const aboutSelected = words.length && VERB.test(words[0]);
-      const rest = words.join(' ');
-      let matches, change;
-      if (aboutSelected) {
-        ({ change } = parseCommand('x ' + rest, [{ name: 'x' }]));
-        matches = sel ? [sel] : [];
-      } else {
-        const list = (await students()).map(s => ({ ...s, name: s.full_name }));
-        ({ matches, change } = parseCommand(rest, list));
+      if (/(^| )(اقفل|اسكت|خلاص كده)( |$)/.test(all)) return $('.ai-x').click();
+      if (/(^| )(ارجع|رجعني)( |$)/.test(all) && !SECTIONS.some(x => x[2].test(all))) { box.hidden = true; return history.back(); }
+      if (/كام (طالب|طلبه)|عدد (الطلبه|الطلاب)/.test(all)) return say(`عندك ${(await students()).length} طالب`);
+      if (/كام حصه|حصص (ايه|كام)|عندي ايه/.test(all)) {
+        const l = check(await sb.from('lessons').select('start_time, grade_level_id').eq('lesson_date', todayISO()).order('start_time'));
+        return say(l.length ? `عندك النهاردة ${l.length} حصة: ` + l.map(x => `${GRADES.find(g => g.id === x.grade_level_id)?.name || 'حصة'} الساعة ${(x.start_time || '').slice(0, 5)}`).join('، ') : 'مفيش حصص النهاردة');
       }
+      while (words.length && FILLER.test(words[0])) words.shift();
+      const rest = words.join(' ');
+      const list = (await students()).map(x => ({ ...x, name: x.full_name }));
+      let matches = findByName(rest, list);
+      const change = parseCommand('x ' + rest, [{ name: 'x' }]).change;
+      const hasAction = Object.keys(change).length || /(^| )و?(اتصلت|كلمت|ابعت|واتساب|جاب|جابت)/.test(rest);
+      const aboutSelected = !matches.length && words.length && words.every(w => KNOWN.test(w)) && hasAction;
+      if (!matches.length && !aboutSelected) {
+        // مفيش اسم طالب: يبقى غالباً عايز يدخل على قسم
+        const found = SECTIONS.find(x => x[2].test(all));
+        const asked = /رجع|دخل|ادخل|خش|ودي|روح|افتح|وري|ورن|اعرض|هات|طلع|عايز|عاوز|انقل|قسم|صفحه|شوف/.test(all) || words.length <= 2;
+        if (found && asked) return open('#/' + found[0], found[1]);
+        return say(`سمعت "${heard}" ومفهمتش. قول مثلاً: "دخلني على الطلبة"، "افتح مواعيدي"، "هات محمد أحمد"، أو "محمد أحمد حضر".`);
+      }
+      if (aboutSelected) matches = sel ? [sel] : [];
       if (/(^| )و?(اتصلت|كلمت)/.test(rest)) change.called = true;
       if (/(^| )و?(جاب|جابت)( |$)/.test(rest) && !('score' in change)) return say(`سمعت "${heard}" بس مفهمتش الدرجة، قولها تاني`);
-      if (!matches.length) return say(aboutSelected ? 'قول اسم الطالب الأول' : `سمعت "${heard}" ومالقيتش طالب بالاسم ده. ${help}`);
+      if (!matches.length) return say('قول اسم الطالب الأول');
       if (matches.length > 1) {
         pending = { change, list: matches, wa: /واتساب|ابعت/.test(rest) };
         return say('في أكتر من طالب بالاسم ده، اختار:', matches.slice(0, 8).map((s, i) => `<button type="button" class="ghost ai-pick" data-i="${i}">${esc(s.full_name)}${tag(s.id)}</button>`).join(''));
