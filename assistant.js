@@ -1,0 +1,184 @@
+/* المساعد الصوتي: يدوّر على الطالب ويسجّل له بالأمر */
+(function () {
+  let sel = null, pending = null, undo = null, rec = null;
+  const norm = s => s.replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[؟?.،,!]/g, ' ').replace(/\s+/g, ' ').trim();
+  const FILLER = /^(يا|هات|هاتلي|افتح|افتحلي|وريني|ورني|دور|دورلي|علي|عايز|عاوز|بيانات|البيانات|طالب|الطالب|طالبه|الطالبه|سجل|سجلي|ل|بتاع|بتاعت)$/;
+  const VERB = /^و?(جاب|جابت|حضر|حضرت|جه|جت|موجود|غاب|غابت|غايب|محضرش|ماحضرش|مجاش|ماجاش|دفع|دفعت|مدفعش|مادفعش|اتصلت|كلمت|ابعت|واتساب|درجته)$/;
+  const PAGES = [['مواعيد', 'schedule'], ['مواعيدي', 'schedule'], ['الحضور', 'attendance'], ['الدرجات', 'scores'], ['الامتحانات', 'exams'], ['الصفوف', 'grades'], ['الطلبه', 'students'], ['الرسايل', 'messages'], ['الرسائل', 'messages'], ['التقارير', 'reports'], ['الاعدادات', 'settings'], ['الرئيسيه', 'dashboard'], ['الحصه', 'class']];
+
+  document.body.insertAdjacentHTML('beforeend', `
+    <button type="button" class="ai-fab" aria-label="المساعد الصوتي" hidden>🎙️</button>
+    <div class="ai" hidden><div class="ai-head"><b>المساعد الصوتي</b><button type="button" class="ai-x" aria-label="إغلاق">✕</button></div>
+      <div class="ai-out" aria-live="polite"></div>
+      <form class="ai-form"><button type="button" class="ai-mic" aria-label="اتكلم">🎙️</button><input name="t" placeholder="اتكلم أو اكتب الأمر" autocomplete="off"><button class="ai-go">تم</button></form></div>`);
+  const fab = $('.ai-fab'), box = $('.ai'), out = $('.ai-out');
+  const show = () => { fab.hidden = !(me && me.role === 'teacher' && !$('#shell').classList.contains('hidden')); if (fab.hidden) box.hidden = true; };
+  new MutationObserver(show).observe($('#nav'), { childList: true });
+  new MutationObserver(show).observe($('#shell'), { attributes: true });
+
+  function say(text, html = '') {
+    out.innerHTML = `<p>${esc(text)}</p>${html}`;
+    if (window.speechSynthesis) {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'ar-EG'; speechSynthesis.speak(u);
+    }
+  }
+  const help = 'قول مثلاً: "هات بيانات محمد أحمد"، وبعدها "جاب 5 من 10" أو "حضر" أو "دفع".';
+
+  function listen() {
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) return say('المتصفح ده مش بيدعم الصوت. افتح الموقع من كروم، أو اكتب الأمر.');
+    if (rec) return rec.stop();
+    window.speechSynthesis?.cancel();
+    rec = new R(); rec.lang = 'ar-EG'; rec.interimResults = false;
+    rec.onresult = e => run(e.results[0][0].transcript);
+    rec.onerror = e => { out.innerHTML = `<p>${e.error === 'not-allowed' ? 'اسمح للموقع يستخدم المايك' : 'مسمعتش كويس، دوس على المايك وقول تاني'}</p>`; };
+    rec.onend = () => { rec = null; $('.ai-mic').classList.remove('on'); };
+    $('.ai-mic').classList.add('on'); out.innerHTML = '<p>سامعك...</p>';
+    rec.start();
+  }
+
+  const students = async () => check(await sb.from('students').select('id, full_name, parent_phone, parent_name, grade_level_id, group_id'));
+
+  async function examFor(s) {
+    const g = s.group_id ? check(await sb.from('student_groups').select('name').eq('id', s.group_id).maybeSingle()) : null;
+    const title = `امتحان حصة ${g?.name || GRADES.find(x => x.id === s.grade_level_id)?.name || ''}`;
+    const found = check(await sb.from('exams').select('id, max_score').eq('grade_level_id', s.grade_level_id).eq('exam_date', todayISO()).eq('title', title).limit(1));
+    return { title, exam: found[0] || null };
+  }
+
+  async function card(s) {
+    const d = todayISO();
+    const [att, pay, res, exams] = await Promise.all([
+      sb.from('attendance').select('status').eq('student_id', s.id).eq('session_date', d),
+      sb.from('lesson_payments').select('paid, called').eq('student_id', s.id).eq('session_date', d),
+      sb.from('scores').select('score, exam_id').eq('student_id', s.id),
+      sb.from('exams').select('id, title, exam_date, max_score').eq('grade_level_id', s.grade_level_id).order('exam_date', { ascending: false }),
+    ]);
+    const a = check(att)[0]?.status, p = check(pay)[0] || {}, sc = check(res);
+    const last = check(exams).map(e => ({ e, r: sc.find(x => x.exam_id === e.id) })).filter(x => x.r).slice(0, 3);
+    const msg = last[0] ? `السلام عليكم، ابنكم ${s.full_name} جاب في الامتحان ${last[0].r.score} من ${last[0].e.max_score}` : '';
+    return `<div class="ai-card"><b>${esc(s.full_name)}${tag(s.id)}</b>
+      <span class="muted">${esc(GRADES.find(g => g.id === s.grade_level_id)?.name)} · ${esc(s.parent_phone || 'من غير رقم')}</span>
+      <span>النهاردة: ${a ? esc(STATUS[a]) : 'الحضور لسه'} · ${p.paid ? 'دفع' : 'ما دفعش'}${p.called ? ' · اتصلت' : ''}</span>
+      ${last.map(x => `<span>${esc(x.e.title)} (${esc(x.e.exam_date)}): <b>${esc(x.r.score)} من ${esc(x.e.max_score)}</b></span>`).join('')}
+      <div class="ai-actions">${msg && s.parent_phone ? waButton(s.id, s.parent_phone, 'score', msg) : ''}<a class="ghost small" href="#/reports/student/${s.id}">الملف الكامل</a></div></div>`;
+  }
+
+  async function record(s, change) {
+    const d = todayISO(), steps = [], done = [];
+    // نتأكد من الدرجة قبل ما نكتب أي حاجة
+    let score = null;
+    if ('score' in change) {
+      const { title, exam } = await examFor(s);
+      const others = exam ? check(await sb.from('scores').select('student_id, score').eq('exam_id', exam.id)) : [];
+      const want = change.max_score || Number(exam?.max_score || 10);
+      if (change.score < 0 || change.score > want) throw new Error(`الدرجة لازم تكون من صفر لـ ${want}`);
+      if (exam && want !== Number(exam.max_score) && others.some(o => o.student_id !== s.id)) throw new Error(`امتحان النهاردة من ${exam.max_score}، فالدرجة متسجلتش`);
+      score = { title, exam, want, old: others.find(o => o.student_id === s.id) };
+    }
+    if ('present' in change) {
+      const old = check(await sb.from('attendance').select('status').eq('student_id', s.id).eq('session_date', d))[0];
+      check(await sb.from('attendance').upsert({ student_id: s.id, session_date: d, status: change.present ? 'present' : 'absent' }, { onConflict: 'student_id,session_date' }));
+      steps.push(async () => check(old ? await sb.from('attendance').update({ status: old.status }).eq('student_id', s.id).eq('session_date', d) : await sb.from('attendance').delete().eq('student_id', s.id).eq('session_date', d)));
+      done.push(change.present ? 'حضر' : 'غاب');
+    }
+    if ('paid' in change || 'called' in change) {
+      const old = check(await sb.from('lesson_payments').select('paid, called').eq('student_id', s.id).eq('session_date', d))[0];
+      check(await sb.from('lesson_payments').upsert({ student_id: s.id, session_date: d, paid: change.paid ?? old?.paid ?? false, called: change.called ?? old?.called ?? false }, { onConflict: 'student_id,session_date' }));
+      steps.push(async () => check(old ? await sb.from('lesson_payments').update(old).eq('student_id', s.id).eq('session_date', d) : await sb.from('lesson_payments').delete().eq('student_id', s.id).eq('session_date', d)));
+      if ('paid' in change) done.push(change.paid ? 'دفع' : 'ما دفعش');
+      if (change.called) done.push('اتصلت بولي الأمر');
+    }
+    if (score) {
+      let { exam, want, old, title } = score;
+      const created = !exam, oldMax = exam?.max_score;
+      if (created) exam = check(await sb.from('exams').insert({ title, grade_level_id: s.grade_level_id, max_score: want, exam_date: d }).select('id, max_score').single());
+      else if (want !== Number(oldMax)) check(await sb.from('exams').update({ max_score: want }).eq('id', exam.id));
+      check(await sb.from('scores').upsert({ exam_id: exam.id, student_id: s.id, score: change.score }, { onConflict: 'exam_id,student_id' }));
+      steps.push(async () => {
+        if (old) check(await sb.from('scores').update({ score: old.score }).eq('exam_id', exam.id).eq('student_id', s.id));
+        else check(await sb.from('scores').delete().eq('exam_id', exam.id).eq('student_id', s.id));
+        if (created) check(await sb.from('exams').delete().eq('id', exam.id));
+        else if (want !== Number(oldMax)) check(await sb.from('exams').update({ max_score: oldMax }).eq('id', exam.id));
+      });
+      done.push(`جاب ${change.score} من ${want}`);
+    }
+    undo = async () => { for (const step of steps.reverse()) await step(); };
+    return done.join('، ');
+  }
+
+  async function handle(s, change) {
+    sel = s; pending = null;
+    if (!Object.keys(change).length) return say(`دي بيانات ${s.full_name}`, await card(s));
+    const what = await record(s, change);
+    await loadCodes();
+    say(`سجلت لـ ${s.full_name}: ${what}`, await card(s) + '<button type="button" class="ghost ai-undo">تراجع</button>');
+    route();
+  }
+
+  async function run(raw) {
+    const heard = raw.trim();
+    if (!heard) return;
+    try {
+      await loadGrades(); await loadCodes(); await loadTemplates();
+      let words = norm(heard).split(' ');
+      const all = norm(heard);
+      if (/(اضيف|ضيف|اضافه|زود) (طالب|طالبه)/.test(all)) {
+        location.hash = '#/students'; box.hidden = true;
+        let tries = 0;
+        const t = setInterval(() => { const b = $('.add-student'); if (b || ++tries > 40) { clearInterval(t); b?.click(); } }, 100);
+        return;
+      }
+      if (/^(مين )(اللي )?(ما ?دفعش|مدفعش|غاب|غايب)/.test(all)) {
+        const list = await students(), d = todayISO();
+        if (/غاب|غايب/.test(all)) {
+          const ids = check(await sb.from('attendance').select('student_id').eq('session_date', d).eq('status', 'absent')).map(r => r.student_id);
+          const names = list.filter(s => ids.includes(s.id)).map(s => s.full_name);
+          return say(names.length ? 'الغايبين النهاردة: ' + names.join('، ') : 'مفيش حد متسجل غايب النهاردة');
+        }
+        const came = check(await sb.from('attendance').select('student_id').eq('session_date', d).eq('status', 'present')).map(r => r.student_id);
+        const paid = check(await sb.from('lesson_payments').select('student_id').eq('session_date', d).eq('paid', true)).map(r => r.student_id);
+        const names = list.filter(s => came.includes(s.id) && !paid.includes(s.id)).map(s => s.full_name);
+        return say(names.length ? 'حضروا ولسه ما دفعوش: ' + names.join('، ') : 'مفيش حد من اللي حضروا النهاردة عليه فلوس');
+      }
+      while (words.length && FILLER.test(words[0])) words.shift();
+      const page = words.length <= 2 && PAGES.find(p => words.join(' ') === p[0] || words.join(' ') === 'صفحه ' + p[0]);
+      if (page) { location.hash = '#/' + page[1]; box.hidden = true; return; }
+
+      // لو الجملة بادئة بفعل يبقى الكلام عن آخر طالب اتفتح
+      const aboutSelected = words.length && VERB.test(words[0]);
+      const rest = words.join(' ');
+      let matches, change;
+      if (aboutSelected) {
+        ({ change } = parseCommand('x ' + rest, [{ name: 'x' }]));
+        matches = sel ? [sel] : [];
+      } else {
+        const list = (await students()).map(s => ({ ...s, name: s.full_name }));
+        ({ matches, change } = parseCommand(rest, list));
+      }
+      if (/(^| )و?(اتصلت|كلمت)/.test(rest)) change.called = true;
+      if (/(^| )و?(جاب|جابت)( |$)/.test(rest) && !('score' in change)) return say(`سمعت "${heard}" بس مفهمتش الدرجة، قولها تاني`);
+      if (!matches.length) return say(aboutSelected ? 'قول اسم الطالب الأول' : `سمعت "${heard}" ومالقيتش طالب بالاسم ده. ${help}`);
+      if (matches.length > 1) {
+        pending = { change, list: matches };
+        return say('في أكتر من طالب بالاسم ده، اختار:', matches.slice(0, 8).map((s, i) => `<button type="button" class="ghost ai-pick" data-i="${i}">${esc(s.full_name)}${tag(s.id)}</button>`).join(''));
+      }
+      await handle(matches[0], change);
+    } catch (e) { say(e.message || 'حصلت مشكلة، ومش متأكد إن كل حاجة اتسجلت'); }
+  }
+
+  document.addEventListener('click', async e => {
+    if (e.target.closest('.ai-fab')) { box.hidden = false; if (!out.innerHTML) out.innerHTML = `<p>${esc(help)}</p>`; return listen(); }
+    if (e.target.closest('.ai-x')) { box.hidden = true; rec?.abort(); window.speechSynthesis?.cancel(); sel = pending = undo = null; out.innerHTML = ''; return; }
+    if (e.target.closest('.ai-mic')) return listen();
+    const pick = e.target.closest('.ai-pick');
+    try {
+      if (pick && pending) return await handle(pending.list[Number(pick.dataset.i)], pending.change);
+      if (e.target.closest('.ai-undo') && undo) { const u = undo; undo = null; await u(); say('رجعت آخر تسجيل', await card(sel)); route(); }
+    } catch (err) { say(err.message || 'حصلت مشكلة'); }
+  });
+  // المرحلة دي قبل معالج الفورم العام بتاع الموقع
+  $('.ai-form').addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); const i = e.target.elements.t; const v = i.value; i.value = ''; run(v); });
+  show();
+})();
