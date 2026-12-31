@@ -353,6 +353,18 @@ td select { min-width: 130px; }
 .day.today { border: 2px solid #4e8ea2; }
 .day h2 { margin-top: 0; }
 .table-wrap { overflow-x: auto; }
+
+/* ===== القايمة: ⋮ المزيد + تبديل اللغة ===== */
+.sidebar nav details.more { margin: 0; }
+.sidebar nav details.more > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; color: #bdd8e9; }
+.sidebar nav details.more > summary::-webkit-details-marker { display: none; }
+.sidebar nav details.more > summary:hover { background: #0a4174; color: #fff; }
+.sidebar nav details.more[open] > a { padding-inline-start: 26px; }
+.lang-btn { margin-top: 8px; width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #49769f; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+.lang-btn:hover { background: #0a4174; }
+.student-card .row { border-bottom: 1px solid #d5e6f1; padding: 6px 0; }
+.student-card .row:last-child { border-bottom: 0; }
+.row.link { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #d5e6f1; border-radius: 10px; margin-bottom: 8px; text-decoration: none; color: inherit; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -428,6 +440,10 @@ const NAV = [
   ['reports', 'التقارير', '📊'],
   ['settings', 'الإعدادات', '⚙️'],
 ];
+let LANG = localStorage.getItem('lang') || 'ar';
+const T = (ar, en) => (LANG === 'en' ? en : ar);
+const NAV_EN = { dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
+const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
 const STATUS = { present: 'حاضر', absent: 'غائب', late: 'متأخر' };
 const MSG_TYPE = { score: 'درجة', absence: 'غياب', custom: 'رسالة' };
 const attState = { grade: null, date: null };
@@ -531,9 +547,15 @@ async function route() {
   $('#greet').textContent = hr < 12 ? 'صباح الخير' : hr < 18 ? 'مساء النور' : 'مساء الخير';
   $('#tbName').textContent = nm;
   $('#tbAvatar').textContent = nm.charAt(0).toUpperCase();
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
+  const link = ([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span class="ico">${icon}</span><span>${T(label, NAV_EN[k])}</span></a>`;
+  const more = NAV.filter(n => n[0] !== 'dashboard');
   $('#nav').innerHTML = me.role === 'teacher'
-    ? NAV.map(([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span class="ico">${icon}</span><span>${label}</span></a>`).join('')
-    : '';
+    ? link(NAV[0]) + `<details class="more"${more.some(n => n[0] === page) ? ' open' : ''}>
+        <summary><span class="ico">⋮</span><span>${T('المزيد', 'More')}</span></summary>${more.map(link).join('')}</details>
+        <button class="lang-btn" type="button" data-act="toggleLang">${LANG === 'ar' ? 'English' : 'العربية'}</button>`
+    : `<button class="lang-btn" type="button" data-act="toggleLang">${LANG === 'ar' ? 'English' : 'العربية'}</button>`;
 
   if (me.role !== 'teacher') {
     const html = await studentHome();
@@ -559,9 +581,7 @@ async function route() {
 }
 
 /* ---------- views ---------- */
-VIEWS.dashboard = async () => {
-  const today = todayISO();
-  const jsToday = new Date().getDay(); // 0 = الأحد
+async function loadWeek() {
   const [slotsR, groupsR, studentsR, scoresR, attR] = await Promise.all([
     sb.from('weekly_slots').select('*').order('start_time'),
     sb.from('student_groups').select('*').order('name'),
@@ -571,8 +591,6 @@ VIEWS.dashboard = async () => {
   ]);
   const slots = check(slotsR), groups = check(groupsR), students = check(studentsR);
   const scores = check(scoresR), att = check(attR);
-  const gName = id => groups.find(g => g.id === id)?.name;
-
   const avg = {};
   for (const s of scores) {
     const mx = Number(s.exams?.max_score) || 0;
@@ -585,39 +603,68 @@ VIEWS.dashboard = async () => {
     const c = (count[a.student_id] ||= { present: 0, absent: 0, late: 0 });
     if (a.status in c) c[a.status]++;
   }
-  const timeOf = s => `${(s.start_time || '').slice(0, 5)}${s.end_time ? ' - ' + s.end_time.slice(0, 5) : ''}`;
+  return { slots, groups, students, avg, count };
+}
+const timeOf = s => `${(s.start_time || '').slice(0, 5)}${s.end_time ? ' - ' + s.end_time.slice(0, 5) : ''}`;
+const groupLabel = (W, gid, fallback) => W.groups.find(g => g.id === gid)?.name || fallback || T('مجموعة', 'Group');
 
-  const slotCard = s => {
-    const list = students.filter(st => st.group_id === s.group_id);
-    const rows = list.map(st => {
-      const g = avg[st.id], c = count[st.id] || { present: 0, absent: 0, late: 0 };
-      return [
-        `${esc(st.full_name)} <span class="muted">#${esc(st.code)}</span>`,
-        esc(st.parent_phone || '—'),
-        g ? pct(g.sum / g.n) : '—',
-        `${c.present} / ${c.absent} / ${c.late}`,
-      ];
-    });
-    return `<details class="group-box">
-      <summary><b>${esc(gName(s.group_id) || s.title || 'مجموعة')}</b>
-        <span class="muted">${esc(timeOf(s))} · ${list.length} طالب</span></summary>
-      ${rows.length ? `<div class="table-wrap">${table(['الطالب', 'ولي الأمر', 'المتوسط', 'حضور / غياب / تأخير'], rows)}</div>`
-        : '<p class="muted">مفيش طلبة في المجموعة دي</p>'}
-    </details>`;
-  };
-
-  const DAYS = [[6, 'السبت'], [0, 'الأحد'], [1, 'الاثنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
-  const dayCard = ([d, name]) => {
-    const list = slots.filter(s => s.weekday === d);
+VIEWS.dashboard = async () => {
+  const today = todayISO();
+  const jsToday = new Date().getDay();
+  const W = await loadWeek();
+  const dayCard = ([d, ar, en]) => {
+    const list = W.slots.filter(s => s.weekday === d);
+    const groupsOfDay = [...new Map(list.filter(s => s.group_id).map(s => [s.group_id, s])).values()];
     return `<section class="card day${d === jsToday ? ' today' : ''}">
-      <h2>${name}${d === jsToday ? ' · النهاردة' : ''}</h2>
-      ${list.length ? list.map(slotCard).join('') : '<p class="muted">مفيش مجموعات</p>'}
+      <h2><a href="#/day/${d}">${T(ar, en)}</a>${d === jsToday ? ` · ${T('النهاردة', 'Today')}` : ''}</h2>
+      ${groupsOfDay.length ? groupsOfDay.map(s => `<a class="row link" href="#/day/${d}/${s.group_id}">
+          <b>${esc(groupLabel(W, s.group_id, s.title))}</b>
+          <span class="muted">${esc(timeOf(s))} · ${W.students.filter(st => st.group_id === s.group_id).length} ${T('طالب', 'students')}</span></a>`).join('')
+        : `<p class="muted">${T('مفيش مجموعات', 'No groups')}</p>`}
+      <p><a href="#/day/${d}">${T('كل المجموعات', 'All groups')} ←</a></p>
     </section>`;
   };
-
   return `
-  <header class="page-head"><h1>الأسبوع</h1><span class="muted">${esc(today)}</span></header>
+  <header class="page-head"><h1>${T('الأسبوع', 'Week')}</h1><span class="muted">${esc(today)}</span></header>
   <div class="week">${DAYS.map(dayCard).join('')}</div>`;
+};
+
+VIEWS.day = async (args) => {
+  const d = Number(args[0]);
+  const day = DAYS.find(x => x[0] === d);
+  if (!day) return '<div class="card">يوم غلط</div>';
+  const W = await loadWeek();
+  const [, ar, en] = day;
+  const gid = args[1];
+
+  if (!gid) {
+    const list = W.slots.filter(s => s.weekday === d && s.group_id);
+    const groupsOfDay = [...new Map(list.map(s => [s.group_id, s])).values()];
+    return `
+    <header class="page-head"><h1>${T(ar, en)}</h1><a href="#/dashboard" class="ghost small">${T('رجوع', 'Back')}</a></header>
+    <section class="card">
+      ${groupsOfDay.length ? groupsOfDay.map(s => `<a class="row link" href="#/day/${d}/${s.group_id}">
+          <b>${esc(groupLabel(W, s.group_id))}</b>
+          <span class="muted">${esc(timeOf(s))} · ${W.students.filter(st => st.group_id === s.group_id).length} ${T('طالب', 'students')}</span></a>`).join('')
+        : `<p class="muted">${T('مفيش مجموعات في اليوم ده', 'No groups on this day')}</p>`}
+    </section>`;
+  }
+
+  const slot = W.slots.find(s => s.weekday === d && s.group_id === gid);
+  const list = W.students.filter(st => st.group_id === gid);
+  const label = groupLabel(W, gid);
+  return `
+  <header class="page-head"><div><h1>${esc(label)}</h1><span class="muted">${T(ar, en)}${slot ? ' · ' + esc(timeOf(slot)) : ''} · ${list.length} ${T('طالب', 'students')}</span></div>
+    <a href="#/day/${d}" class="ghost small">${T('رجوع', 'Back')}</a></header>
+  ${list.length ? list.map(st => {
+    const g = W.avg[st.id], c = W.count[st.id] || { present: 0, absent: 0, late: 0 };
+    return `<section class="card student-card">
+      <div class="row"><b>${esc(st.full_name)}</b><span class="muted">#${esc(st.code)}</span></div>
+      <div class="row"><span>${T('ولي الأمر', 'Parent')}</span><span>${esc(st.parent_phone || '—')}</span></div>
+      <div class="row"><span>${T('المتوسط', 'Average')}</span><span>${g ? pct(g.sum / g.n) : '—'}</span></div>
+      <div class="row"><span>${T('حضور / غياب / تأخير', 'Present / Absent / Late')}</span><span>${c.present} / ${c.absent} / ${c.late}</span></div>
+    </section>`;
+  }).join('') : `<div class="card"><p class="muted">${T('مفيش طلبة في المجموعة دي', 'No students in this group')}</p></div>`}`;
 };
 
 VIEWS.grades = async (args) => {
@@ -1449,6 +1496,12 @@ FORM.addToGroup = async (f) => {
   if (found.length > 1) return toast('في أكتر من طالب بنفس الاسم، اكتب الـ ID');
   check(await sb.from('students').update({ group_id: f.group.value }).eq('id', found[0].id));
   toast('اتضاف للفريق'); route();
+};
+
+ACT.toggleLang = () => {
+  LANG = LANG === 'ar' ? 'en' : 'ar';
+  localStorage.setItem('lang', LANG);
+  route();
 };
 
 /* ---------- wiring ---------- */
