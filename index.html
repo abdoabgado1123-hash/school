@@ -372,6 +372,14 @@ td select { min-width: 130px; }
 .group-tile .tile-main { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; min-height: 90px; }
 .group-tile .tile-main b { font-size: 18px; color: #0a4174; }
 .group-tile details summary { cursor: pointer; }
+
+/* ===== بيانات الطالب داخل المجموعة ===== */
+.student-card summary { cursor: pointer; list-style: none; }
+.student-card[open] summary { margin-bottom: 10px; }
+.student-card form { margin-top: 10px; }
+.check { display: flex; align-items: center; gap: 8px; }
+.check input { width: auto; }
+textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #bdd8e9; border-radius: 8px; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -683,19 +691,53 @@ VIEWS.day = async (args) => {
   const slot = W.slots.find(s => s.weekday === d && s.group_id === gid);
   const list = W.students.filter(st => st.group_id === gid);
   const label = groupLabel(W, gid);
-  return `
-  <header class="page-head"><div><h1>${esc(label)}</h1><span class="muted">${T(ar, en)}${slot ? ' · ' + esc(timeOf(slot)) : ''} · ${list.length} ${T('طالب', 'students')}</span></div>
-    <a href="#/day/${d}" class="ghost small">${T('رجوع', 'Back')}</a></header>
-  ${list.length ? list.map(st => {
+  const grade = W.groups.find(g => g.id === gid)?.grade_level_id;
+  const exams = check(await sb.from('exams').select('id, title, max_score').eq('grade_level_id', grade).order('exam_date', { ascending: false }));
+  const today = todayISO();
+  const examOpts = exams.map(x => `<option value="${esc(x.id)}" data-max="${esc(x.max_score)}" data-title="${esc(x.title)}">${esc(x.title)} (${esc(x.max_score)})</option>`).join('');
+  const cards = list.map(st => {
     const g = W.avg[st.id], c = W.count[st.id] || { present: 0, absent: 0, late: 0 };
-    return `<section class="card student-card">
-      <div class="row"><b>${esc(st.full_name)}</b><span class="muted">#${esc(st.code)}</span></div>
-      <div class="row"><span>${T('ولي الأمر', 'Parent')}</span><span>${esc(st.parent_phone || '—')}</span></div>
+    return `<details class="card student-card">
+      <summary><b>${esc(st.full_name)}</b> <span class="muted">#${esc(st.code)} · ${esc(st.parent_phone || '—')}</span></summary>
       <div class="row"><span>${T('المتوسط', 'Average')}</span><span>${g ? pct(g.sum / g.n) : '—'}</span></div>
       <div class="row"><span>${T('حضور / غياب / تأخير', 'Present / Absent / Late')}</span><span>${c.present} / ${c.absent} / ${c.late}</span></div>
-    </section>`;
-  }).join('') : `<div class="card"><p class="muted">${T('مفيش طلبة في المجموعة دي', 'No students in this group')}</p></div>`}`;
+      <form data-form="studentRecord" data-sid="${esc(st.id)}" data-phone="${esc(st.parent_phone || '')}" data-name="${esc(st.full_name)}" class="form-grid">
+        <label>${T('الامتحان', 'Exam')}<select name="exam"><option value="">—</option>${examOpts}</select></label>
+        <label>${T('الدرجة', 'Score')}<input name="score" type="number" step="0.5" min="0"></label>
+        <label>${T('تاريخ الحصة', 'Session date')}<input name="date" type="date" value="${today}"></label>
+        <label>${T('الحضور', 'Attendance')}<select name="status"><option value="">—</option><option value="present">${T('حاضر', 'Present')}</option><option value="absent">${T('غايب', 'Absent')}</option><option value="late">${T('متأخر', 'Late')}</option></select></label>
+        <label class="check"><input type="checkbox" name="homework"> ${T('الملزمة / الواجب', 'Homework')}</label>
+        <label class="check"><input type="checkbox" name="paid"> ${T('دفع الفلوس', 'Paid')}</label>
+        <label>${T('ملاحظات', 'Notes')}<textarea name="note" rows="2"></textarea></label>
+        <div class="actions-inline">
+          <button class="btn small" type="submit">${T('حفظ', 'Save')}</button>
+          <button class="ghost small" type="button" data-act="sendWa">${T('واتساب لولي الأمر', 'WhatsApp parent')}</button>
+        </div>
+      </form>
+    </details>`;
+  }).join('');
+  return `
+  <header class="page-head"><div><h1>${esc(label)}</h1>
+    <span class="muted">${T(ar, en)}${slot ? ' · ' + esc(timeOf(slot)) : ''} · ${list.length} ${T('طالب', 'students')}</span></div>
+    <div class="actions-inline"><button class="btn small" type="button" data-act="toggleAddStudent">+ ${T('إضافة طالب', 'Add student')}</button>
+    <a href="#/day/${d}" class="ghost small">${T('رجوع', 'Back')}</a></div></header>
+  <section class="card" id="addStudentBox" hidden>
+    <form data-form="addGroupStudent" data-gid="${esc(gid)}" data-grade="${esc(grade)}" class="form-grid">
+      <label>${T('اسم الطالب أو الـ ID (طالب موجود)', 'Existing student name or ID')}<input name="who" list="allStudents" autocomplete="off"></label>
+      <datalist id="allStudents">${W.students.map(st => `<option value="${esc(st.full_name)} #${esc(st.code)}"></option>`).join('')}</datalist>
+      <p class="muted">${T('أو طالب جديد:', 'Or a new student:')}</p>
+      <label>${T('اسم الطالب الجديد', 'New student name')}<input name="new_name"></label>
+      <label>${T('موبايل ولي الأمر', 'Parent phone')}<input name="parent_phone" inputmode="tel"></label>
+      <div class="actions"><button class="btn" type="submit">${T('إضافة للمجموعة', 'Add to group')}</button></div>
+    </form>
+  </section>
+  ${cards || `<div class="card"><p class="muted">${T('مفيش طلبة في المجموعة دي', 'No students in this group')}</p></div>`}`;
 };
+
+async function upsertBy(table, match, row) {
+  const ex = check(await sb.from(table).select('*').match(match).maybeSingle());
+  return ex ? check(await sb.from(table).update(row).match(match)) : check(await sb.from(table).insert({ ...match, ...row }));
+}
 
 VIEWS.grades = async (args) => {
   if (args[0]) return gradeDetail(args[0]);
@@ -1554,6 +1596,58 @@ ACT.toggleLang = () => {
   LANG = LANG === 'ar' ? 'en' : 'ar';
   localStorage.setItem('lang', LANG);
   route();
+};
+
+ACT.toggleAddStudent = () => { const b = $('#addStudentBox'); b.hidden = !b.hidden; };
+FORM.addGroupStudent = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  const gid = f.dataset.gid;
+  let sid;
+  if (v.who.trim()) {
+    const code = (v.who.match(/#(\d+)\s*$/) || v.who.match(/^(\d{5})$/) || [])[1];
+    const found = check(await sb.from('students').select('id').or(code ? `code.eq.${code}` : `full_name.eq.${v.who.trim().replace(/ #\d+$/, '')}`));
+    if (found.length !== 1) return toast(found.length ? 'في أكتر من طالب بنفس الاسم، اكتب الـ ID' : 'مفيش طالب بالاسم ده');
+    sid = found[0].id;
+    check(await sb.from('students').update({ group_id: gid, grade_level_id: Number(f.dataset.grade) }).eq('id', sid));
+  } else if (v.new_name.trim()) {
+    sid = check(await sb.from('students').insert({
+      full_name: v.new_name.trim(), parent_phone: v.parent_phone.trim() || null,
+      group_id: gid, grade_level_id: Number(f.dataset.grade),
+    }).select('id').single()).id;
+  } else return toast('اكتب اسم طالب موجود أو اسم جديد');
+  toast('اتضاف الطالب للمجموعة'); route();
+};
+FORM.studentRecord = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  const sid = f.dataset.sid, date = v.date;
+  const tasks = [];
+  if (v.exam && v.score !== '') {
+    const max = f.exam.selectedOptions[0].dataset.max;
+    tasks.push(upsertBy('scores', { student_id: sid, exam_id: v.exam }, { score: Number(v.score) }));
+  }
+  if (date && v.status) tasks.push(upsertBy('attendance', { student_id: sid, session_date: date }, { status: v.status }));
+  if (date) tasks.push(upsertBy('lesson_payments', { student_id: sid, session_date: date }, { paid: !!f.paid.checked }));
+  if (date) tasks.push(upsertBy('student_records', { student_id: sid, session_date: date }, {
+    homework: !!f.homework.checked, note: v.note.trim() || null,
+  }));
+  await Promise.all(tasks);
+  toast('اتحفظت البيانات');
+};
+ACT.sendWa = (el) => {
+  const f = el.closest('form');
+  const v = Object.fromEntries(new FormData(f));
+  const ex = f.exam.selectedOptions[0];
+  const statusTxt = { present: 'حاضر', absent: 'غايب', late: 'متأخر' }[v.status];
+  const lines = [`ولي أمر ${f.dataset.name} المحترم،`];
+  if (v.exam && v.score !== '') lines.push(`درجة ${ex.dataset.title}: ${v.score} من ${ex.dataset.max}`);
+  if (statusTxt) lines.push(`الحضور (${v.date}): ${statusTxt}`);
+  if (f.homework.checked) lines.push('الملزمة / الواجب: تم تسليمه');
+  if (f.paid.checked) lines.push('الحصة: مدفوعة');
+  if (v.note.trim()) lines.push(`ملاحظة: ${v.note.trim()}`);
+  let phone = (f.dataset.phone || '').replace(/\D/g, '');
+  if (!phone) return toast('مفيش رقم ولي أمر للطالب ده');
+  if (phone.startsWith('0')) phone = '20' + phone.slice(1);
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
 };
 
 /* ---------- wiring ---------- */
