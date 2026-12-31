@@ -365,6 +365,13 @@ td select { min-width: 130px; }
 .student-card .row { border-bottom: 1px solid #d5e6f1; padding: 6px 0; }
 .student-card .row:last-child { border-bottom: 0; }
 .row.link { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #d5e6f1; border-radius: 10px; margin-bottom: 8px; text-decoration: none; color: inherit; }
+
+/* ===== مربعات المجموعات ===== */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.group-tile { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.group-tile .tile-main { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; min-height: 90px; }
+.group-tile .tile-main b { font-size: 18px; color: #0a4174; }
+.group-tile details summary { cursor: pointer; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -638,16 +645,39 @@ VIEWS.day = async (args) => {
   const gid = args[1];
 
   if (!gid) {
-    const list = W.slots.filter(s => s.weekday === d && s.group_id);
-    const groupsOfDay = [...new Map(list.map(s => [s.group_id, s])).values()];
+    const slots = W.slots.filter(s => s.weekday === d);
+    const tiles = slots.map(s => {
+      const name = groupLabel(W, s.group_id, s.title);
+      const n = W.students.filter(st => st.group_id === s.group_id).length;
+      return `<section class="card group-tile">
+        <a class="tile-main" href="${s.group_id ? `#/day/${d}/${esc(s.group_id)}` : '#'}">
+          <b>${esc(name)}</b><span class="muted">${esc(timeOf(s))}</span><span class="muted">${n} ${T('طالب', 'students')}</span></a>
+        <details><summary class="ghost small">${T('تعديل / حذف', 'Edit / Delete')}</summary>
+          <form data-form="editDaySlot" data-slot="${esc(s.id)}" data-gid="${esc(s.group_id || '')}" class="form-grid">
+            <label>${T('اسم المجموعة', 'Group name')}<input name="name" required value="${esc(name)}"></label>
+            <label>${T('من', 'From')}<input name="start" type="time" required value="${esc((s.start_time || '').slice(0, 5))}"></label>
+            <label>${T('لـ', 'To')}<input name="end" type="time" value="${esc((s.end_time || '').slice(0, 5))}"></label>
+            <div class="actions-inline">
+              <button class="btn small" type="submit">${T('حفظ', 'Save')}</button>
+              <button class="danger small" type="button" data-act="deleteDaySlot" data-slot="${esc(s.id)}">${T('حذف من اليوم', 'Remove from day')}</button>
+            </div>
+          </form>
+        </details>
+      </section>`;
+    }).join('');
+    const gradeOpts = GRADES.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
     return `
     <header class="page-head"><h1>${T(ar, en)}</h1><a href="#/dashboard" class="ghost small">${T('رجوع', 'Back')}</a></header>
-    <section class="card">
-      ${groupsOfDay.length ? groupsOfDay.map(s => `<a class="row link" href="#/day/${d}/${s.group_id}">
-          <b>${esc(groupLabel(W, s.group_id))}</b>
-          <span class="muted">${esc(timeOf(s))} · ${W.students.filter(st => st.group_id === s.group_id).length} ${T('طالب', 'students')}</span></a>`).join('')
-        : `<p class="muted">${T('مفيش مجموعات في اليوم ده', 'No groups on this day')}</p>`}
-    </section>`;
+    <section class="card"><h2>${T('إضافة مجموعة', 'Add group')}</h2>
+      <form data-form="addDayGroup" data-day="${d}" class="form-grid">
+        <label>${T('اسم المجموعة', 'Group name')}<input name="name" required placeholder="${T('مثلاً: المجموعة الثانية', 'e.g. Group 2')}"></label>
+        <label>${T('الصف', 'Class')}<select name="grade" required>${gradeOpts}</select></label>
+        <label>${T('من', 'From')}<input name="start" type="time" required></label>
+        <label>${T('لـ', 'To')}<input name="end" type="time"></label>
+        <div class="actions"><button class="btn" type="submit">${T('إضافة', 'Add')}</button></div>
+      </form>
+    </section>
+    <div class="tiles">${tiles || `<p class="muted">${T('مفيش مجموعات في اليوم ده', 'No groups on this day')}</p>`}</div>`;
   }
 
   const slot = W.slots.find(s => s.weekday === d && s.group_id === gid);
@@ -1498,6 +1528,28 @@ FORM.addToGroup = async (f) => {
   toast('اتضاف للفريق'); route();
 };
 
+FORM.addDayGroup = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  const name = v.name.trim(), grade = Number(v.grade), day = Number(f.dataset.day);
+  const existing = check(await sb.from('student_groups').select('id').eq('name', name).eq('grade_level_id', grade).maybeSingle());
+  const gid = existing?.id || check(await sb.from('student_groups').insert({ name, grade_level_id: grade }).select('id').single()).id;
+  check(await sb.from('weekly_slots').insert({
+    weekday: day, start_time: v.start, end_time: v.end || null, group_id: gid, grade_level_id: grade, title: name,
+  }));
+  toast('اتضافت المجموعة'); route();
+};
+FORM.editDaySlot = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  const name = v.name.trim();
+  if (f.dataset.gid) check(await sb.from('student_groups').update({ name }).eq('id', f.dataset.gid));
+  check(await sb.from('weekly_slots').update({ title: name, start_time: v.start, end_time: v.end || null }).eq('id', f.dataset.slot));
+  toast('اتحفظ التعديل'); route();
+};
+ACT.deleteDaySlot = async (el) => {
+  if (!confirm('تشيل المجموعة من اليوم ده؟ (الطلبة مش هيتمسحوا)')) return;
+  check(await sb.from('weekly_slots').delete().eq('id', el.dataset.slot));
+  toast('اتشالت من اليوم'); route();
+};
 ACT.toggleLang = () => {
   LANG = LANG === 'ar' ? 'en' : 'ar';
   localStorage.setItem('lang', LANG);
