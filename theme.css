@@ -260,3 +260,10 @@ body:has(.ai:not([hidden]):not(.quick)) .ai-fab { display:none; }
 .ai.quick .ai-head { position:absolute; left:10px; top:10px; }
 .ai.quick .ai-out { padding-left:40px; }
 .ai-fab.on { background:#c53030; }
+
+/* الجدول الأسبوعي والتنبيه */
+.item.lesson{flex-wrap:wrap;gap:8px}
+.item.off>span:first-child{opacity:.5;text-decoration:line-through}
+.sheet.pop{z-index:200}
+.sheet.pop li{margin:6px 0}
+details>summary{cursor:pointer;padding:8px 0}

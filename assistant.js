@@ -295,7 +295,7 @@
       if (/(^| )(ارجع|رجعني)( |$)/.test(all) && !SECTIONS.some(x => x[2].test(all))) { box.hidden = true; return history.back(); }
       if (/كام (طالب|طلبه)|عدد (الطلبه|الطلاب)/.test(all)) return say(`عندك ${(await students()).length} طالب`);
       if (/كام حصه|حصص (ايه|كام)|عندي ايه/.test(all)) {
-        const l = check(await sb.from('lessons').select('start_time, grade_level_id').eq('lesson_date', todayISO()).order('start_time'));
+        const l = check(await sb.from('lessons').select('start_time, grade_level_id').eq('lesson_date', todayISO()).eq('cancelled', false).order('start_time'));
         return say(l.length ? `عندك النهاردة ${l.length} حصة: ` + l.map(x => `${GRADES.find(g => g.id === x.grade_level_id)?.name || 'حصة'} الساعة ${(x.start_time || '').slice(0, 5)}`).join('، ') : 'مفيش حصص النهاردة');
       }
       while (words.length && FILLER.test(words[0])) words.shift();

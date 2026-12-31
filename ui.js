@@ -11,7 +11,7 @@
   VIEWS.dashboard = async () => {
     const today = todayISO(), now = new Date().toTimeString().slice(0, 5);
     const [lr, sr, gr, ar, er, scr] = await Promise.all([
-      sb.from('lessons').select('*').gte('lesson_date', today).order('lesson_date').order('start_time').limit(30),
+      sb.from('lessons').select('*').eq('cancelled', false).gte('lesson_date', today).order('lesson_date').order('start_time').limit(30),
       sb.from('students').select('id, full_name, grade_level_id, group_id'),
       sb.from('student_groups').select('*'),
       fetchAll(() => sb.from('attendance').select('student_id, session_date, status').gte('session_date', addDays(today, -60)).order('session_date', { ascending: false }).order('student_id')),
