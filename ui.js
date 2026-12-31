@@ -14,9 +14,9 @@
       sb.from('lessons').select('*').gte('lesson_date', today).order('lesson_date').order('start_time').limit(30),
       sb.from('students').select('id, full_name, grade_level_id, group_id'),
       sb.from('student_groups').select('*'),
-      sb.from('attendance').select('student_id, session_date, status').gte('session_date', addDays(today, -60)).order('session_date', { ascending: false }),
+      fetchAll(() => sb.from('attendance').select('student_id, session_date, status').gte('session_date', addDays(today, -60)).order('session_date', { ascending: false }).order('student_id')),
       sb.from('exams').select('*').lte('exam_date', today).order('exam_date', { ascending: false }).limit(1),
-      sb.from('scores').select('student_id, score, exam_id, exams(max_score, exam_date)'),
+      fetchAll(() => sb.from('scores').select('student_id, score, exam_id, exams(max_score, exam_date)').order('exam_id').order('student_id')),
     ]);
     const lessons = check(lr), students = check(sr), groups = check(gr), att = check(ar), exam = check(er)[0], scores = check(scr);
     const grade = id => GRADES.find(g => g.id === id)?.name || 'كل الصفوف';
