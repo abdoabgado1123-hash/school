@@ -475,6 +475,16 @@ html, body { overflow-x: hidden; max-width: 100%; }
   .day { padding: 10px; }
   .day h2 { font-size: 14px; }
 }
+
+/* ===== أدوات الطالب: تعديل ونقل ===== */
+.tools { margin-top: 12px; }
+.record[hidden] { display: none; }
+
+/* ===== أزرار المجموعة كلها ===== */
+.bulk { display: flex; flex-direction: column; gap: 10px; }
+.bulk label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #3f6a92; }
+.bulk input[type=date] { padding: 10px; border: 1px solid #bdd8e9; border-radius: 10px; font: inherit; max-width: 240px; }
+.bulk p { margin: 0; font-size: 13px; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -553,6 +563,7 @@ const NAV = [
   ['settings', 'الإعدادات', '⚙️'],
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
+let SESSION_DATE = new Date().toLocaleDateString('en-CA');
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -698,7 +709,7 @@ async function loadWeek() {
   const [slotsR, groupsR, studentsR, scoresR, attR] = await Promise.all([
     sb.from('weekly_slots').select('*').order('start_time'),
     sb.from('student_groups').select('*').order('name'),
-    sb.from('students').select('id, full_name, code, parent_phone, group_id').order('full_name'),
+    sb.from('students').select('id, full_name, code, phone, parent_phone, group_id, grade_level_id').order('full_name'),
     sb.from('scores').select('student_id, score, exams(max_score)'),
     sb.from('attendance').select('student_id, status'),
   ]);
@@ -798,6 +809,23 @@ VIEWS.day = async (args) => {
     return `<details class="card student-card">
       <summary><b>${esc(st.full_name)}</b> <span class="muted">#${esc(st.code)} · ${esc(st.parent_phone || '—')}</span></summary>
       <div class="row"><span>${T('حضور / غياب / تأخير', 'Present / Absent / Late')}</span><b>${c.present} / ${c.absent} / ${c.late}</b></div>
+      <div class="actions-row tools">
+        <button class="ghost small" type="button" data-act="toggleBox" data-target="edit-${esc(st.id)}">✏️ تعديل البيانات</button>
+        <button class="ghost small" type="button" data-act="toggleBox" data-target="move-${esc(st.id)}">↔️ نقل لفريق تاني</button>
+      </div>
+      <form id="edit-${esc(st.id)}" hidden data-form="editStudent" data-sid="${esc(st.id)}" data-grade="${esc(st.grade_level_id)}" class="record">
+        <div class="field wide"><span>الاسم</span><input name="full_name" required value="${esc(st.full_name)}"></div>
+        <div class="field"><span>موبايل الطالب</span><input name="phone" inputmode="tel" value="${esc(st.phone || '')}"></div>
+        <div class="field"><span>موبايل ولي الأمر</span><input name="parent_phone" inputmode="tel" value="${esc(st.parent_phone || '')}"></div>
+        <div class="field wide"><span>الصف</span><select name="grade">${GRADES.map(g => `<option value="${g.id}" ${g.id === st.grade_level_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></div>
+        <div class="actions-row wide"><button class="btn" type="submit">حفظ التعديل</button></div>
+      </form>
+      <form id="move-${esc(st.id)}" hidden data-form="moveStudent" data-sid="${esc(st.id)}" class="record">
+        <div class="field wide"><span>الفريق الجديد (نفس الصف)</span>
+          <select name="group"><option value="">بدون فريق</option>${W.groups.filter(g2 => g2.grade_level_id === st.grade_level_id).map(g2 => `<option value="${esc(g2.id)}" ${g2.id === st.group_id ? 'selected' : ''}>${esc(g2.name)}</option>`).join('')}</select>
+        </div>
+        <div class="actions-row wide"><button class="btn" type="submit">نقل الطالب</button></div>
+      </form>
       <form data-form="studentRecord" data-sid="${esc(st.id)}" data-phone="${esc(st.parent_phone || '')}" data-name="${esc(st.full_name)}" class="record">
         <div class="field"><span>${T('الامتحان', 'Exam')}</span><select name="exam"><option value="">—</option>${examOpts}</select></div>
         <div class="field"><span>${T('الدرجة', 'Score')}</span><input name="score" type="number" step="0.5" min="0" inputmode="decimal"></div>
@@ -826,7 +854,16 @@ VIEWS.day = async (args) => {
       </form>
     </details>`;
   }).join('');
+  const ids = JSON.stringify(list.map(x => x.id));
   return `
+  <section class="card bulk">
+    <label>تاريخ الحصة<input type="date" data-change="sessionDate" value="${SESSION_DATE}"></label>
+    <div class="actions-row">
+      <button class="btn" type="button" data-act="allPresent" data-ids="${esc(ids)}">✅ كل المجموعة حضرت</button>
+      <button class="btn" type="button" data-act="allPaid" data-ids="${esc(ids)}">💰 كل المجموعة دفعت</button>
+    </div>
+    <p class="muted">بيسجل الكل بالتاريخ اللي فوق، وبعدين تعدّل اللي غاب أو ما دفعش من كارته.</p>
+  </section>
   <header class="page-head"><div><h1>${esc(label)}</h1>
     <span class="muted">${T(ar, en)}${slot ? ' · ' + esc(timeOf(slot)) : ''} · ${list.length} ${T('طالب', 'students')}</span></div>
     <div class="actions-inline"><button class="btn small" type="button" data-act="toggleAddStudent">+ ${T('إضافة طالب', 'Add student')}</button>
@@ -1901,6 +1938,46 @@ ACT.openExamFile = async (el) => {
   const { data, error } = await sb.storage.from('exam-files').createSignedUrl(el.dataset.path, 600);
   if (error) return fail(error);
   window.open(data.signedUrl, '_blank');
+};
+
+ACT.toggleBox = (el) => {
+  const b = document.getElementById(el.dataset.target);
+  b.hidden = !b.hidden;
+};
+FORM.editStudent = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  const grade = Number(v.grade);
+  const row = {
+    full_name: v.full_name.trim(), phone: v.phone.trim() || null,
+    parent_phone: v.parent_phone.trim() || null, grade_level_id: grade,
+  };
+  // لو اتغير الصف، الفريق القديم ما ينفعش يفضل
+  if (grade !== Number(f.dataset.grade)) row.group_id = null;
+  check(await sb.from('students').update(row).eq('id', f.dataset.sid));
+  toast('اتحفظ التعديل'); route();
+};
+FORM.moveStudent = async (f) => {
+  const group = new FormData(f).get('group') || null;
+  check(await sb.from('students').update({ group_id: group }).eq('id', f.dataset.sid));
+  toast('اتنقل الطالب'); route();
+};
+
+CHANGE.sessionDate = (el) => { SESSION_DATE = el.value; };
+ACT.allPresent = async (el) => {
+  const ids = JSON.parse(el.dataset.ids || '[]');
+  if (!ids.length) return toast('مفيش طلبة في المجموعة');
+  try {
+    await Promise.all(ids.map(id => upsertBy('attendance', { student_id: id, session_date: SESSION_DATE }, { status: 'present' })));
+    toast(`اتسجل حضور ${ids.length} طالب`); route();
+  } catch (e) { fail(e); }
+};
+ACT.allPaid = async (el) => {
+  const ids = JSON.parse(el.dataset.ids || '[]');
+  if (!ids.length) return toast('مفيش طلبة في المجموعة');
+  try {
+    await Promise.all(ids.map(id => upsertBy('lesson_payments', { student_id: id, session_date: SESSION_DATE }, { paid: true })));
+    toast(`اتسجل دفع ${ids.length} طالب`); route();
+  } catch (e) { fail(e); }
 };
 
 /* ---------- wiring ---------- */
