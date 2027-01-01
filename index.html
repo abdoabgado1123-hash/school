@@ -485,6 +485,12 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .bulk label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: #3f6a92; }
 .bulk input[type=date] { padding: 10px; border: 1px solid #bdd8e9; border-radius: 10px; font: inherit; max-width: 240px; }
 .bulk p { margin: 0; font-size: 13px; }
+
+/* ===== صفحة ولي الأمر ===== */
+#parentPage { min-height: 100vh; background: #f2f7fb; padding: 16px; }
+.parent-wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.parent-head h1 { margin: 0; color: #001d39; font-size: 24px; }
+.parent-card { margin: 0; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -624,6 +630,8 @@ async function loadGrades() {
 
 /* ---------- auth ---------- */
 async function boot() {
+  // صفحة ولي الأمر: بتفتح من غير تسجيل دخول
+  if (location.hash.startsWith('#/p/')) return showParentPage(decodeURIComponent(location.hash.slice(4)));
   const { data } = await sb.auth.getSession();
   if (data.session) await enter(data.session.user.id);
   else showAuth();
@@ -709,7 +717,7 @@ async function loadWeek() {
   const [slotsR, groupsR, studentsR, scoresR, attR] = await Promise.all([
     sb.from('weekly_slots').select('*').order('start_time'),
     sb.from('student_groups').select('*').order('name'),
-    sb.from('students').select('id, full_name, code, phone, parent_phone, group_id, grade_level_id').order('full_name'),
+    sb.from('students').select('id, full_name, code, phone, parent_phone, parent_token, group_id, grade_level_id').order('full_name'),
     sb.from('scores').select('student_id, score, exams(max_score)'),
     sb.from('attendance').select('student_id, status'),
   ]);
@@ -812,6 +820,8 @@ VIEWS.day = async (args) => {
       <div class="actions-row tools">
         <button class="ghost small" type="button" data-act="toggleBox" data-target="edit-${esc(st.id)}">✏️ تعديل البيانات</button>
         <button class="ghost small" type="button" data-act="toggleBox" data-target="move-${esc(st.id)}">↔️ نقل لفريق تاني</button>
+        <button class="ghost small" type="button" data-act="voiceRecord">🎙️ اتكلم وأنا أسجل</button>
+        <button class="ghost small" type="button" data-act="parentLink" data-name="${esc(st.full_name)}" data-token="${esc(st.parent_token || '')}" data-phone="${esc(st.parent_phone || '')}">🔗 لينك ولي الأمر</button>
       </div>
       <form id="edit-${esc(st.id)}" hidden data-form="editStudent" data-sid="${esc(st.id)}" data-grade="${esc(st.grade_level_id)}" class="record">
         <div class="field wide"><span>الاسم</span><input name="full_name" required value="${esc(st.full_name)}"></div>
@@ -856,6 +866,12 @@ VIEWS.day = async (args) => {
   }).join('');
   const ids = JSON.stringify(list.map(x => x.id));
   return `
+  <section class="card"><div class="actions-row"><button class="ghost small" type="button" data-act="toggleBox" data-target="rename-group">✏️ تعديل اسم المجموعة</button></div>
+    <form id="rename-group" hidden data-form="renameGroup" data-gid="${esc(gid)}" class="form-grid">
+      <label>الاسم الجديد<input name="name" required value="${esc(label)}"></label>
+      <div class="actions"><button class="btn" type="submit">حفظ الاسم</button></div>
+    </form>
+  </section>
   <section class="card bulk">
     <label>تاريخ الحصة<input type="date" data-change="sessionDate" value="${SESSION_DATE}"></label>
     <div class="actions-row">
@@ -1979,6 +1995,90 @@ ACT.allPaid = async (el) => {
     toast(`اتسجل دفع ${ids.length} طالب`); route();
   } catch (e) { fail(e); }
 };
+
+FORM.renameGroup = async (f) => {
+  check(await sb.from('student_groups').update({ name: new FormData(f).get('name').trim() }).eq('id', f.dataset.gid));
+  toast('اتغير اسم المجموعة'); route();
+};
+
+// ---- تسجيل بالصوت: بيحوّل الكلام لحقول الكارت ----
+const arNorm = t => String(t).replace(/[\u064B-\u065F]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+function parseVoice(text, f) {
+  const t = arNorm(text);
+  const out = {};
+  const num = t.match(/(\d+(?:\.\d+)?)/);
+  if (num) out.score = num[1];
+  if (/(ما|مش|مجاش|لم|ماجاش)\s*(حضر|جه|جاش)|غاب|غايب|مش حاضر|ماحضرش/.test(t)) out.status = 'absent';
+  else if (/متاخر|اتاخر|اتاخرت|تاخر/.test(t)) out.status = 'late';
+  else if (/حضر|حاضر/.test(t)) out.status = 'present';
+  if (/(ما|مش|لم|مدفعش|ماداش)\s*(دفع|دافع)|مدفعش/.test(t)) out.paid = 'no';
+  else if (/دفع|دافع/.test(t)) out.paid = 'yes';
+  if (/(ما|مش|لم|م)\s*(عمل|حل|سلم)ش|(ما|مش|لم)\s*(عمل|حل|سلم)\s*(ال)?واجب|مش عامل|ماسلمش|ماحلش/.test(t)) out.homework = 'no';
+  else if (/عمل\s*(ال)?واجب|حل\s*(ال)?واجب|سلم|عامل/.test(t)) out.homework = 'yes';
+  const note = text.match(/ملاحظ[هة]\s*[:：]?\s*(.+)$/);
+  if (note) out.note = note[1].trim();
+  return out;
+}
+ACT.voiceRecord = (el) => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('المتصفح ده مش بيدعم التسجيل بالصوت، جرّب Chrome');
+  const f = el.closest('details').querySelector('form[data-form="studentRecord"]');
+  const rec = new SR();
+  rec.lang = 'ar-EG';
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  el.textContent = '🔴 بسمعك...';
+  rec.onresult = (e) => {
+    const said = e.results[0][0].transcript;
+    const r = parseVoice(said, f);
+    if (r.score !== undefined) f.score.value = r.score;
+    if (r.status) f.status.value = r.status;
+    if (r.paid) f.querySelector(`input[name=paid][value=${r.paid}]`).checked = true;
+    if (r.homework) f.querySelector(`input[name=homework][value=${r.homework}]`).checked = true;
+    if (r.note) f.note.value = r.note;
+    f.note.value = f.note.value; // يفضل الملاحظة اللي اتقالت
+    toast('اتملّى الكارت: "' + said + '" · راجعه واضغط حفظ');
+  };
+  rec.onerror = () => toast('ماسمعتش حاجة، جرّب تاني');
+  rec.onend = () => { el.textContent = '🎙️ اتكلم وأنا أسجل'; };
+  rec.start();
+};
+
+// ---- لينك ولي الأمر ----
+ACT.parentLink = (el) => {
+  if (!el.dataset.token) return toast('الطالب ده مفيش له لينك، افتح الصفحة تاني بعد التحديث');
+  const url = `${location.origin}${location.pathname}#/p/${el.dataset.token}`;
+  let phone = (el.dataset.phone || '').replace(/\D/g, '');
+  const text = `ده لينك متابعة ${el.dataset.name}، تقدر تشوف الحضور والدفع والدرجات من هنا:\n${url}`;
+  if (phone.startsWith('0')) phone = '20' + phone.slice(1);
+  if (!phone) { navigator.clipboard?.writeText(url); return toast('اتنسخ اللينك، مفيش رقم ولي أمر'); }
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+};
+async function showParentPage(token) {
+  $('#shell').classList.add('hidden');
+  $('#auth').classList.add('hidden');
+  let box = document.getElementById('parentPage');
+  if (!box) { box = document.createElement('div'); box.id = 'parentPage'; document.body.appendChild(box); }
+  const { data, error } = await sb.rpc('parent_view', { p_token: token });
+  if (error || !data) {
+    box.innerHTML = '<div class="card parent-card"><h2>اللينك ده مش صحيح</h2><p class="muted">اتأكد من اللينك، أو كلم المدرس.</p></div>';
+    return;
+  }
+  const sessions = data.sessions || [];
+  const exams = data.exams || [];
+  const mark = (v, yes, no) => v === true ? `✅ ${yes}` : v === false ? `❌ ${no}` : '—';
+  box.innerHTML = `<div class="parent-wrap">
+    <header class="parent-head"><h1>${esc(data.name)}</h1><span class="muted">${esc(data.grade || '')}${data.group ? ' · ' + esc(data.group) : ''}</span></header>
+    <section class="card parent-card"><h2>الحصص</h2>
+      ${sessions.length ? `<div class="table-wrap">${table(['التاريخ', 'الحضور', 'الدفع', 'الواجب', 'ملاحظة'], sessions.map(x => [
+        esc(x.date), x.status ? esc(STATUS[x.status]) : '—', mark(x.paid, 'دفع', 'ما دفعش'), mark(x.homework, 'عمل', 'ما عملش'), esc(x.note || '—'),
+      ]))}</div>` : '<p class="muted">مفيش حصص مسجلة لسه</p>'}
+    </section>
+    <section class="card parent-card"><h2>الدرجات</h2>
+      ${exams.length ? table(['الامتحان', 'التاريخ', 'الدرجة'], exams.map(x => [esc(x.title), esc(x.date), `${esc(x.score)} من ${esc(x.max)}`])) : '<p class="muted">مفيش درجات لسه</p>'}
+    </section>
+  </div>`;
+}
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', e => {
