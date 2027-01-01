@@ -508,6 +508,13 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .alerts { border-inline-start: 4px solid #e0a020; }
 .alerts .row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid #e6f1f8; }
 .alerts .row:last-child { border-bottom: 0; }
+
+/* ===== اسأل البرنامج ===== */
+.ai-box { border-inline-start: 4px solid #7bbde8; }
+.ai-box textarea { width: 100%; font: inherit; padding: 10px; border: 1px solid #bdd8e9; border-radius: 10px; margin-bottom: 8px; box-sizing: border-box; }
+.ai-reply { white-space: pre-wrap; background: #f2f7fb; border-radius: 10px; padding: 12px; margin-top: 10px; }
+.ai-draft { border: 1px dashed #7bbde8; border-radius: 10px; padding: 10px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ai-draft textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #bdd8e9; border-radius: 8px; box-sizing: border-box; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -778,6 +785,11 @@ VIEWS.dashboard = async () => {
   const alerts = await computeAlerts(W.students, W.groups);
   return `
   <header class="page-head"><h1>${T('الأسبوع', 'Week')}</h1><span class="muted">${esc(today)}</span></header>
+  <section class="card ai-box"><h2>🤖 اسأل البرنامج</h2>
+    <textarea id="aiQ" rows="2" placeholder="مثلاً: مين اللي غاب حصتين ورا بعض؟ أو اكتبلي رسالة لولي أمر الطالب 10017"></textarea>
+    <div class="actions-row"><button class="btn" type="button" data-act="askAI">اسأل</button></div>
+    <div id="aiOut"></div>
+  </section>
   <section class="card alerts"><h2>⚠️ تنبيهات</h2>
     ${alerts.length ? alerts.map(a => `<div class="row"><b>${esc(a.name)}</b><span class="muted">${esc(a.group)} · ${esc(a.text)}</span></div>`).join('')
       : '<p class="muted">مفيش تنبيهات دلوقتي</p>'}
@@ -2246,6 +2258,35 @@ ACT.backupAll = async () => {
   a.download = `school-backup-${todayISO()}.json`;
   a.click();
   toast('اتنزلت النسخة الاحتياطية');
+};
+
+ACT.askAI = async () => {
+  const q = $('#aiQ').value.trim();
+  const out = $('#aiOut');
+  if (!q) return toast('اكتب سؤالك الأول');
+  out.innerHTML = '<p class="muted">بفكر...</p>';
+  const { data, error } = await sb.functions.invoke('ai-assistant', { body: { message: q } });
+  if (error || data?.error) { out.innerHTML = `<p class="muted">${esc(data?.error || 'حصلت مشكلة، جرّب تاني')}</p>`; return; }
+  const students = check(await sb.from('students').select('id, code, full_name, parent_phone'));
+  const drafts = (data.drafts || []).map(d => {
+    const st = students.find(x => String(x.code) === String(d.student_code));
+    return { ...d, st };
+  });
+  out.innerHTML = `
+    <div class="ai-reply">${esc(data.reply || '')}</div>
+    ${drafts.map((d, i) => `<div class="ai-draft">
+      <b>${esc(d.st ? d.st.full_name : 'طالب #' + d.student_code)}</b>
+      <textarea rows="3" id="draft-${i}">${esc(d.text)}</textarea>
+      ${d.st ? `<div class="actions-row"><button class="btn small" type="button" data-act="sendDraft" data-i="${i}" data-sid="${esc(d.st.id)}" data-phone="${esc(d.st.parent_phone || '')}">📲 ابعت لولي الأمر</button></div>` : ''}
+    </div>`).join('')}`;
+};
+ACT.sendDraft = async (el) => {
+  const text = $('#draft-' + el.dataset.i).value.trim();
+  let phone = (el.dataset.phone || '').replace(/\D/g, '');
+  if (!phone) return toast('مفيش رقم ولي أمر للطالب ده');
+  if (phone.startsWith('0')) phone = '20' + phone.slice(1);
+  await logContact(el.dataset.sid, text);
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
 };
 
 /* ---------- wiring ---------- */
