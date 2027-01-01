@@ -503,6 +503,11 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .photo-form input[type=file] { flex: 1; min-width: 0; font: inherit; font-size: 12px; }
 .parent-head { display: flex; align-items: center; gap: 14px; }
 .parent-photo { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; border: 3px solid #7bbde8; }
+
+/* ===== تنبيهات الرئيسية ===== */
+.alerts { border-inline-start: 4px solid #e0a020; }
+.alerts .row { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid #e6f1f8; }
+.alerts .row:last-child { border-bottom: 0; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -571,6 +576,7 @@ const NAV = [
   ['records', 'سجل الطلاب', '📚'],
   ['examfiles', 'ملفات الامتحانات', '📝'],
   ['gradereports', 'التقارير', '📊'],
+  ['parentcontact', 'رسائل أولياء الأمور', '💬'],
   ['grades', 'الصفوف', '🏫'],
   ['students', 'الطلبة', '👥'],
   ['attendance', 'الحضور', '✅'],
@@ -584,7 +590,7 @@ const NAV = [
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
 const T = (ar, en) => (LANG === 'en' ? en : ar);
-const NAV_EN = { gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
+const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
 const STATUS = { present: 'حاضر', absent: 'غائب', late: 'متأخر' };
 const MSG_TYPE = { score: 'درجة', absence: 'غياب', custom: 'رسالة' };
@@ -694,7 +700,7 @@ async function route() {
   document.documentElement.lang = LANG;
   document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
   const link = ([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span class="ico">${icon}</span><span>${T(label, NAV_EN[k])}</span></a>`;
-  const TOP = ['dashboard', 'records', 'examfiles', 'gradereports'];
+  const TOP = ['dashboard', 'records', 'examfiles', 'gradereports', 'parentcontact'];
   const more = NAV.filter(n => !TOP.includes(n[0]));
   $('#nav').innerHTML = me.role === 'teacher'
     ? NAV.filter(n => TOP.includes(n[0])).map(link).join('') + `<details class="more"${more.some(n => n[0] === page) ? ' open' : ''}>
@@ -769,8 +775,13 @@ VIEWS.dashboard = async () => {
       <p><a href="#/day/${d}">${T('كل المجموعات', 'All groups')} ←</a></p>
     </section>`;
   };
+  const alerts = await computeAlerts(W.students, W.groups);
   return `
   <header class="page-head"><h1>${T('الأسبوع', 'Week')}</h1><span class="muted">${esc(today)}</span></header>
+  <section class="card alerts"><h2>⚠️ تنبيهات</h2>
+    ${alerts.length ? alerts.map(a => `<div class="row"><b>${esc(a.name)}</b><span class="muted">${esc(a.group)} · ${esc(a.text)}</span></div>`).join('')
+      : '<p class="muted">مفيش تنبيهات دلوقتي</p>'}
+  </section>
   <div class="week">${DAYS.map(dayCard).join('')}</div>`;
 };
 
@@ -1719,6 +1730,10 @@ VIEWS.settings = async (args) => {
   if (args[0] === 'users') return args[1] ? accountStudentView(args[1]) : usersView();
   return `
   <header class="page-head"><h1>الإعدادات</h1></header>
+  <section class="card"><h2>💾 نسخة احتياطية</h2>
+    <p class="muted">بتنزّل ملف JSON فيه كل البيانات (الطلبة والحضور والدرجات والمدفوعات والمواعيد).</p>
+    <button class="btn" type="button" data-act="backupAll">تنزيل النسخة الاحتياطية</button>
+  </section>
   <section class="card">
     <a class="row link" href="#/settings/users"><span class="ico">👤</span><div><b>المستخدمين</b><br><span class="muted">إنشاء حسابات وتغيير كلمة السر</span></div></a>
     <a class="row link" href="#/settings/whatsapp"><span class="ico">💬</span><div><b>WhatsApp</b><br><span class="muted">تعديل نص رسائل الواتساب وأماكن الزراير</span></div></a>
@@ -1993,6 +2008,7 @@ ACT.sendWa = (el) => {
   if (!phone) return toast('مفيش رقم ولي أمر للطالب ده');
   if (phone.startsWith('0')) phone = '20' + phone.slice(1);
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+  if (f.dataset.sid) logContact(f.dataset.sid, text);
 };
 
 FORM.newExam = async (f) => {
@@ -2150,6 +2166,86 @@ FORM.photoUpload = async (f) => {
   if (up.error) throw up.error;
   check(await sb.from('students').update({ photo_path: path }).eq('id', f.dataset.sid));
   toast('اتحفظت الصورة'); route();
+};
+
+// ---- تنبيهات: غياب حصتين ورا بعض، ودرجتين ضعاف ورا بعض (أقل من 50%) ----
+async function computeAlerts(students, groups) {
+  const [attR, scR] = await Promise.all([
+    sb.from('attendance').select('student_id, status, session_date').order('session_date', { ascending: false }),
+    sb.from('scores').select('student_id, score, exams(exam_date, max_score)'),
+  ]);
+  const att = check(attR), scores = check(scR);
+  const byStudent = {};
+  for (const a of att) (byStudent[a.student_id] ||= []).push(a);
+  const scBy = {};
+  for (const s of scores) if (s.exams?.max_score) (scBy[s.student_id] ||= []).push(s);
+  const out = [];
+  for (const st of students) {
+    const name = st.full_name;
+    const group = groups.find(g => g.id === st.group_id)?.name || 'بدون فريق';
+    let streak = 0;
+    for (const a of byStudent[st.id] || []) { if (a.status === 'absent') streak++; else break; }
+    if (streak >= 2) out.push({ name, group, text: `غاب ${streak} حصص ورا بعض` });
+    const last2 = (scBy[st.id] || []).sort((x, y) => y.exams.exam_date.localeCompare(x.exams.exam_date)).slice(0, 2);
+    if (last2.length === 2 && last2.every(x => (Number(x.score) / Number(x.exams.max_score)) * 100 < 50))
+      out.push({ name, group, text: 'درجتين ضعاف ورا بعض (أقل من 50%)' });
+  }
+  return out;
+}
+
+// ---- رسائل أولياء الأمور: مين ما اتكلمناش معاه من 14 يوم ----
+async function logContact(sid, body) {
+  const { error } = await sb.from('parent_messages').insert({ student_id: sid, message_type: 'custom', body, sent_by: me.id });
+  if (error) console.warn('contact log failed', error);
+}
+VIEWS.parentcontact = async () => {
+  const [stR, pmR, grR] = await Promise.all([
+    sb.from('students').select('id, full_name, parent_phone, group_id, grade_level_id').order('full_name'),
+    sb.from('parent_messages').select('student_id, sent_at').order('sent_at', { ascending: false }),
+    sb.from('student_groups').select('id, name'),
+  ]);
+  const students = check(stR), msgs = check(pmR), groups = check(grR);
+  const last = {};
+  for (const m of msgs) if (!last[m.student_id]) last[m.student_id] = m.sent_at;
+  const cutoff = Date.now() - 14 * 864e5;
+  const list = students
+    .filter(st => st.parent_phone && (!last[st.id] || new Date(last[st.id]).getTime() < cutoff))
+    .sort((a, b) => (last[a.id] || '').localeCompare(last[b.id] || ''));
+  return `
+  <header class="page-head"><div><h1>رسائل أولياء الأمور</h1>
+    <span class="muted">ولياء أمور ما اتكلمناش معاهم من 14 يوم أو أكتر · ${list.length}</span></div></header>
+  ${list.length ? list.map(st => {
+    const gname = groups.find(g => g.id === st.group_id)?.name || 'بدون فريق';
+    const lastTxt = last[st.id] ? `آخر تواصل: ${new Date(last[st.id]).toLocaleDateString('ar-EG')}` : 'ما اتكلمناش معاه خالص';
+    return `<section class="card rank-row">
+      <div class="rank-info"><b>${esc(st.full_name)}</b><span class="muted">${esc(gname)} · ${esc(lastTxt)}</span></div>
+      <button class="btn small" type="button" data-act="contactParent" data-sid="${esc(st.id)}" data-name="${esc(st.full_name)}" data-phone="${esc(st.parent_phone)}">📲 واتساب</button>
+    </section>`;
+  }).join('') : '<div class="card"><p class="muted">كل أولياء الأمور اتكلمت معاهم خلال الـ 14 يوم اللي فاتوا 👍</p></div>'}`;
+};
+ACT.contactParent = async (el) => {
+  const text = `السلام عليكم ولي أمر ${el.dataset.name}، حابين نطمن على مستوى ابنكم ومتابعته معانا.`;
+  let phone = (el.dataset.phone || '').replace(/\D/g, '');
+  if (phone.startsWith('0')) phone = '20' + phone.slice(1);
+  if (!phone) return toast('مفيش رقم ولي أمر');
+  await logContact(el.dataset.sid, text);
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+  route();
+};
+
+// ---- نسخة احتياطية ----
+ACT.backupAll = async () => {
+  const tables = ['students', 'student_groups', 'weekly_slots', 'lessons', 'attendance', 'lesson_payments', 'student_records', 'exams', 'scores', 'parent_messages', 'grade_levels', 'student_links'];
+  const out = { exported_at: new Date().toISOString() };
+  for (const t of tables) {
+    const { data, error } = await sb.from(t).select('*');
+    out[t] = error ? { error: error.message } : data;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+  a.download = `school-backup-${todayISO()}.json`;
+  a.click();
+  toast('اتنزلت النسخة الاحتياطية');
 };
 
 /* ---------- wiring ---------- */
