@@ -491,6 +491,18 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .parent-wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .parent-head h1 { margin: 0; color: #001d39; font-size: 24px; }
 .parent-card { margin: 0; }
+
+/* ===== التقارير: ترتيب الطلبة ===== */
+.rank-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.rank { min-width: 30px; height: 30px; border-radius: 50%; background: #e6f1f8; color: #0a4174; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+.avatar-img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 2px solid #bdd8e9; flex-shrink: 0; }
+.avatar-img.ph { display: flex; align-items: center; justify-content: center; background: #0a4174; color: #fff; font-weight: 700; }
+.rank-info { flex: 1; min-width: 140px; display: flex; flex-direction: column; gap: 2px; }
+.rank-avg { font-size: 18px; color: #0a4174; }
+.photo-form { display: flex; gap: 6px; align-items: center; width: 100%; }
+.photo-form input[type=file] { flex: 1; min-width: 0; font: inherit; font-size: 12px; }
+.parent-head { display: flex; align-items: center; gap: 14px; }
+.parent-photo { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; border: 3px solid #7bbde8; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -558,6 +570,7 @@ const NAV = [
   ['dashboard', 'الرئيسية', '🏠'],
   ['records', 'سجل الطلاب', '📚'],
   ['examfiles', 'ملفات الامتحانات', '📝'],
+  ['gradereports', 'التقارير', '📊'],
   ['grades', 'الصفوف', '🏫'],
   ['students', 'الطلبة', '👥'],
   ['attendance', 'الحضور', '✅'],
@@ -571,7 +584,7 @@ const NAV = [
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
 const T = (ar, en) => (LANG === 'en' ? en : ar);
-const NAV_EN = { examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
+const NAV_EN = { gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
 const STATUS = { present: 'حاضر', absent: 'غائب', late: 'متأخر' };
 const MSG_TYPE = { score: 'درجة', absence: 'غياب', custom: 'رسالة' };
@@ -681,7 +694,7 @@ async function route() {
   document.documentElement.lang = LANG;
   document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
   const link = ([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span class="ico">${icon}</span><span>${T(label, NAV_EN[k])}</span></a>`;
-  const TOP = ['dashboard', 'records', 'examfiles'];
+  const TOP = ['dashboard', 'records', 'examfiles', 'gradereports'];
   const more = NAV.filter(n => !TOP.includes(n[0]));
   $('#nav').innerHTML = me.role === 'teacher'
     ? NAV.filter(n => TOP.includes(n[0])).map(link).join('') + `<details class="more"${more.some(n => n[0] === page) ? ' open' : ''}>
@@ -1016,6 +1029,53 @@ VIEWS.examfiles = async () => {
     </form>
   </section>
   ${sections}`;
+};
+
+const photoUrl = path => path ? sb.storage.from('student-photos').getPublicUrl(path).data.publicUrl : '';
+VIEWS.gradereports = async (args) => {
+  const [gid] = args;
+  const [stR, scR, grR] = await Promise.all([
+    sb.from('students').select('id, full_name, code, group_id, grade_level_id, photo_path'),
+    sb.from('scores').select('student_id, score, exams(max_score)'),
+    sb.from('student_groups').select('id, name'),
+  ]);
+  const students = check(stR), scores = check(scR), groups = check(grR);
+  const stats = {};
+  for (const s of scores) {
+    const mx = Number(s.exams?.max_score) || 0;
+    if (!mx) continue;
+    const a = (stats[s.student_id] ||= { sum: 0, n: 0 });
+    a.sum += (Number(s.score) / mx) * 100; a.n++;
+  }
+  if (!gid) {
+    return `
+    <header class="page-head"><h1>التقارير</h1><span class="muted">اختار الصف</span></header>
+    <div class="tiles">${GRADES.map(g => `<a class="card grade-tile" href="#/gradereports/${g.id}"><b>${esc(g.name)}</b>
+      <span class="muted">${students.filter(st => st.grade_level_id === g.id).length} طالب</span></a>`).join('')}</div>`;
+  }
+  const grade = GRADES.find(g => g.id === Number(gid));
+  const rows = students.filter(st => st.grade_level_id === Number(gid)).map(st => {
+    const a = stats[st.id];
+    return { st, avg: a ? a.sum / a.n : null, n: a ? a.n : 0 };
+  }).sort((x, y) => (x.avg ?? -1) - (y.avg ?? -1));
+  return `
+  <header class="page-head"><div><h1>${esc(grade?.name || '')}</h1>
+    <span class="muted">من الأقل للأعلى · ${rows.length} طالب</span></div>
+    <a href="#/gradereports" class="ghost small">رجوع</a></header>
+  ${rows.length ? rows.map((r, i) => {
+    const gname = groups.find(g => g.id === r.st.group_id)?.name || 'بدون فريق';
+    const img = photoUrl(r.st.photo_path);
+    return `<section class="card rank-row">
+      <span class="rank">${i + 1}</span>
+      ${img ? `<img class="avatar-img" src="${esc(img)}" alt="">` : `<span class="avatar-img ph">${esc(r.st.full_name.charAt(0))}</span>`}
+      <div class="rank-info"><b>${esc(r.st.full_name)}</b><span class="muted">${esc(gname)} · #${esc(r.st.code)} · ${r.n} امتحان</span></div>
+      <b class="rank-avg">${r.avg == null ? '—' : pct(r.avg)}</b>
+      <form data-form="photoUpload" data-sid="${esc(r.st.id)}" class="photo-form">
+        <input type="file" name="file" accept="image/*" required>
+        <button class="ghost small" type="submit">📷 صورة</button>
+      </form>
+    </section>`;
+  }).join('') : '<div class="card"><p class="muted">مفيش طلبة في الصف ده</p></div>'}`;
 };
 
 VIEWS.grades = async (args) => {
@@ -2067,8 +2127,9 @@ async function showParentPage(token) {
   const sessions = data.sessions || [];
   const exams = data.exams || [];
   const mark = (v, yes, no) => v === true ? `✅ ${yes}` : v === false ? `❌ ${no}` : '—';
+  const pimg = photoUrl(data.photo);
   box.innerHTML = `<div class="parent-wrap">
-    <header class="parent-head"><h1>${esc(data.name)}</h1><span class="muted">${esc(data.grade || '')}${data.group ? ' · ' + esc(data.group) : ''}</span></header>
+    <header class="parent-head">${pimg ? `<img class="parent-photo" src="${esc(pimg)}" alt="">` : ''}<div><h1>${esc(data.name)}</h1><span class="muted">${esc(data.grade || '')}${data.group ? ' · ' + esc(data.group) : ''}</span></div></header>
     <section class="card parent-card"><h2>الحصص</h2>
       ${sessions.length ? `<div class="table-wrap">${table(['التاريخ', 'الحضور', 'الدفع', 'الواجب', 'ملاحظة'], sessions.map(x => [
         esc(x.date), x.status ? esc(STATUS[x.status]) : '—', mark(x.paid, 'دفع', 'ما دفعش'), mark(x.homework, 'عمل', 'ما عملش'), esc(x.note || '—'),
@@ -2079,6 +2140,17 @@ async function showParentPage(token) {
     </section>
   </div>`;
 }
+
+FORM.photoUpload = async (f) => {
+  const file = f.file.files[0];
+  if (!file) return toast('اختار صورة الأول');
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  const path = `${f.dataset.sid}/${Date.now()}.${ext}`;
+  const up = await sb.storage.from('student-photos').upload(path, file, { upsert: true, contentType: file.type || undefined });
+  if (up.error) throw up.error;
+  check(await sb.from('students').update({ photo_path: path }).eq('id', f.dataset.sid));
+  toast('اتحفظت الصورة'); route();
+};
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', e => {
