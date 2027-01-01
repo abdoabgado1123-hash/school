@@ -380,6 +380,57 @@ td select { min-width: 130px; }
 .check { display: flex; align-items: center; gap: 8px; }
 .check input { width: auto; }
 textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #bdd8e9; border-radius: 8px; }
+
+/* ===== تنسيق كارت الطالب (موبايل + كمبيوتر) ===== */
+.student-card { padding: 14px 16px; }
+.student-card summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.student-card summary::-webkit-details-marker { display: none; }
+.student-card .row { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid #e6f1f8; flex-wrap: wrap; }
+.record { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.record .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.record .field > span { font-size: 14px; color: #3f6a92; }
+.record .wide { grid-column: 1 / -1; }
+.record input, .record select, .record textarea { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; padding: 10px; border: 1px solid #bdd8e9; border-radius: 10px; background: #fff; }
+.record textarea { resize: vertical; }
+.choice { display: flex; gap: 8px; }
+.choice label { flex: 1; }
+.choice input { position: absolute; opacity: 0; pointer-events: none; }
+.choice span { display: block; text-align: center; padding: 10px; border: 1px solid #bdd8e9; border-radius: 10px; cursor: pointer; }
+.choice input:checked + span { background: #0a4174; color: #fff; border-color: #0a4174; }
+.switch { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid #bdd8e9; border-radius: 10px; cursor: pointer; }
+.switch input { width: 20px; height: 20px; margin: 0; }
+.wa-edit { border: 1px dashed #7bbde8; border-radius: 10px; padding: 8px 12px; }
+.wa-edit summary { cursor: pointer; color: #0a4174; }
+.wa-edit textarea { margin-top: 8px; }
+.actions-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.actions-row .btn, .actions-row .ghost { flex: 1 1 140px; text-align: center; }
+@media (max-width: 520px) {
+  .record { grid-template-columns: 1fr; }
+  .page-head { flex-wrap: wrap; gap: 10px; }
+  .page-head .actions-inline { width: 100%; }
+  .page-head .actions-inline .btn, .page-head .actions-inline .ghost { flex: 1 1 auto; text-align: center; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+}
+
+/* منع السحب الجانبي على الموبايل (القايمة مخفية خارج الشاشة) */
+html, body { overflow-x: hidden; max-width: 100%; }
+
+/* القايمة على الموبايل: ثابتة خارج الشاشة، ومش بتدفع المحتوى */
+@media (max-width: 800px) {
+  .sidebar { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; }
+  .shell, .main { max-width: 100vw; }
+}
+@media (max-width: 800px) {
+  body:not(.nav-open) .sidebar { visibility: hidden; }
+  .sidebar { transition: transform .28s ease, visibility .28s; }
+  body.nav-open .sidebar { visibility: visible; }
+}
+@media (max-width: 800px) {
+  body:not(.nav-open) .sidebar { display: none; }
+  body.nav-open .sidebar { display: flex; }
+}
+.choice label, .switch { position: relative; }
+.choice input { left: 0; top: 0; width: 1px; height: 1px; margin: 0; clip: rect(0 0 0 0); overflow: hidden; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -696,22 +747,34 @@ VIEWS.day = async (args) => {
   const today = todayISO();
   const examOpts = exams.map(x => `<option value="${esc(x.id)}" data-max="${esc(x.max_score)}" data-title="${esc(x.title)}">${esc(x.title)} (${esc(x.max_score)})</option>`).join('');
   const cards = list.map(st => {
-    const g = W.avg[st.id], c = W.count[st.id] || { present: 0, absent: 0, late: 0 };
+    const c = W.count[st.id] || { present: 0, absent: 0, late: 0 };
     return `<details class="card student-card">
       <summary><b>${esc(st.full_name)}</b> <span class="muted">#${esc(st.code)} · ${esc(st.parent_phone || '—')}</span></summary>
-      <div class="row"><span>${T('المتوسط', 'Average')}</span><span>${g ? pct(g.sum / g.n) : '—'}</span></div>
-      <div class="row"><span>${T('حضور / غياب / تأخير', 'Present / Absent / Late')}</span><span>${c.present} / ${c.absent} / ${c.late}</span></div>
-      <form data-form="studentRecord" data-sid="${esc(st.id)}" data-phone="${esc(st.parent_phone || '')}" data-name="${esc(st.full_name)}" class="form-grid">
-        <label>${T('الامتحان', 'Exam')}<select name="exam"><option value="">—</option>${examOpts}</select></label>
-        <label>${T('الدرجة', 'Score')}<input name="score" type="number" step="0.5" min="0"></label>
-        <label>${T('تاريخ الحصة', 'Session date')}<input name="date" type="date" value="${today}"></label>
-        <label>${T('الحضور', 'Attendance')}<select name="status"><option value="">—</option><option value="present">${T('حاضر', 'Present')}</option><option value="absent">${T('غايب', 'Absent')}</option><option value="late">${T('متأخر', 'Late')}</option></select></label>
-        <label class="check"><input type="checkbox" name="homework"> ${T('الملزمة / الواجب', 'Homework')}</label>
-        <label class="check"><input type="checkbox" name="paid"> ${T('دفع الفلوس', 'Paid')}</label>
-        <label>${T('ملاحظات', 'Notes')}<textarea name="note" rows="2"></textarea></label>
-        <div class="actions-inline">
-          <button class="btn small" type="submit">${T('حفظ', 'Save')}</button>
-          <button class="ghost small" type="button" data-act="sendWa">${T('واتساب لولي الأمر', 'WhatsApp parent')}</button>
+      <div class="row"><span>${T('حضور / غياب / تأخير', 'Present / Absent / Late')}</span><b>${c.present} / ${c.absent} / ${c.late}</b></div>
+      <form data-form="studentRecord" data-sid="${esc(st.id)}" data-phone="${esc(st.parent_phone || '')}" data-name="${esc(st.full_name)}" class="record">
+        <div class="field"><span>${T('الامتحان', 'Exam')}</span><select name="exam"><option value="">—</option>${examOpts}</select></div>
+        <div class="field"><span>${T('الدرجة', 'Score')}</span><input name="score" type="number" step="0.5" min="0" inputmode="decimal"></div>
+        <div class="field"><span>${T('تاريخ الحصة', 'Session date')}</span><input name="date" type="date" value="${today}"></div>
+        <div class="field"><span>${T('الحضور', 'Attendance')}</span><select name="status"><option value="">—</option><option value="present">${T('حاضر', 'Present')}</option><option value="absent">${T('غايب', 'Absent')}</option><option value="late">${T('متأخر', 'Late')}</option></select></div>
+        <div class="field wide"><span>${T('عمل الواجب / الملزمة؟', 'Did the homework?')}</span>
+          <div class="choice">
+            <label><input type="radio" name="homework" value="yes"><span>✅ ${T('صح', 'Yes')}</span></label>
+            <label><input type="radio" name="homework" value="no"><span>❌ ${T('غلط', 'No')}</span></label>
+          </div>
+        </div>
+        <div class="field wide"><span>${T('دفع الفلوس؟', 'Paid?')}</span>
+          <div class="choice">
+            <label><input type="radio" name="paid" value="yes"><span>✅ ${T('دفع', 'Paid')}</span></label>
+            <label><input type="radio" name="paid" value="no"><span>❌ ${T('لم يدفع', 'Not paid')}</span></label>
+          </div>
+        </div>
+        <div class="field wide"><span>${T('ملاحظات', 'Notes')}</span><textarea name="note" rows="2"></textarea></div>
+        <details class="wa-edit wide"><summary>✏️ ${T('تعديل رسالة الواتساب', 'Edit WhatsApp message')}</summary>
+          <textarea name="wa" rows="5" placeholder="${T('سيبها فاضية عشان تتكتب تلقائي من الدرجة والحضور والملاحظة', 'Leave empty to auto-build from score, attendance and notes')}"></textarea>
+        </details>
+        <div class="actions-row wide">
+          <button class="btn" type="submit">${T('حفظ', 'Save')}</button>
+          <button class="ghost" type="button" data-act="sendWa">📲 ${T('واتساب لولي الأمر', 'WhatsApp parent')}</button>
         </div>
       </form>
     </details>`;
@@ -1626,9 +1689,9 @@ FORM.studentRecord = async (f) => {
     tasks.push(upsertBy('scores', { student_id: sid, exam_id: v.exam }, { score: Number(v.score) }));
   }
   if (date && v.status) tasks.push(upsertBy('attendance', { student_id: sid, session_date: date }, { status: v.status }));
-  if (date) tasks.push(upsertBy('lesson_payments', { student_id: sid, session_date: date }, { paid: !!f.paid.checked }));
+  if (date && v.paid) tasks.push(upsertBy('lesson_payments', { student_id: sid, session_date: date }, { paid: v.paid === 'yes' }));
   if (date) tasks.push(upsertBy('student_records', { student_id: sid, session_date: date }, {
-    homework: !!f.homework.checked, note: v.note.trim() || null,
+    homework: v.homework === 'yes' ? true : v.homework === 'no' ? false : null, note: v.note.trim() || null,
   }));
   await Promise.all(tasks);
   toast('اتحفظت البيانات');
@@ -1636,18 +1699,24 @@ FORM.studentRecord = async (f) => {
 ACT.sendWa = (el) => {
   const f = el.closest('form');
   const v = Object.fromEntries(new FormData(f));
-  const ex = f.exam.selectedOptions[0];
-  const statusTxt = { present: 'حاضر', absent: 'غايب', late: 'متأخر' }[v.status];
-  const lines = [`ولي أمر ${f.dataset.name} المحترم،`];
-  if (v.exam && v.score !== '') lines.push(`درجة ${ex.dataset.title}: ${v.score} من ${ex.dataset.max}`);
-  if (statusTxt) lines.push(`الحضور (${v.date}): ${statusTxt}`);
-  if (f.homework.checked) lines.push('الملزمة / الواجب: تم تسليمه');
-  if (f.paid.checked) lines.push('الحصة: مدفوعة');
-  if (v.note.trim()) lines.push(`ملاحظة: ${v.note.trim()}`);
+  let text = v.wa.trim();
+  if (!text) {
+    const ex = f.exam.selectedOptions[0];
+    const statusTxt = { present: 'حاضر', absent: 'غايب', late: 'متأخر' }[v.status];
+    const lines = [`ولي أمر ${f.dataset.name} المحترم،`];
+    if (v.exam && v.score !== '') lines.push(`درجة ${ex.dataset.title}: ${v.score} من ${ex.dataset.max}`);
+    if (statusTxt) lines.push(`الحضور (${v.date}): ${statusTxt}`);
+    if (v.homework === 'yes') lines.push('الواجب: تم عمله ✅');
+    if (v.homework === 'no') lines.push('الواجب: لم يتم عمله ❌');
+    if (v.paid === 'yes') lines.push('الحصة: مدفوعة ✅');
+    if (v.paid === 'no') lines.push('الحصة: لم يتم الدفع ❌');
+    if (v.note.trim()) lines.push(`ملاحظة: ${v.note.trim()}`);
+    text = lines.join('\n');
+  }
   let phone = (f.dataset.phone || '').replace(/\D/g, '');
   if (!phone) return toast('مفيش رقم ولي أمر للطالب ده');
   if (phone.startsWith('0')) phone = '20' + phone.slice(1);
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
 };
 
 /* ---------- wiring ---------- */
