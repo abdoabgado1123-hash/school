@@ -543,6 +543,13 @@ html, body { overflow-x: hidden; max-width: 100%; }
   .main { padding-bottom: 96px !important; }
 }
 .danger { background: #fde8e8; color: #9b1c1c; border: 1px solid #f5b5b5; border-radius: 10px; padding: 10px 14px; font: inherit; cursor: pointer; }
+.sess-edit { border: 1px solid #d5e6f1; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
+.sess-edit summary { cursor: pointer; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.score-edit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid #e6f1f8; }
+.score-edit > span:first-child { flex: 1 1 160px; }
+.score-input { display: flex; align-items: center; gap: 6px; }
+.score-input input { width: 90px; padding: 8px; border: 1px solid #bdd8e9; border-radius: 8px; font: inherit; }
+.card h3 { margin: 14px 0 8px; color: #0a4174; font-size: 16px; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -624,7 +631,7 @@ const NAV = [
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
-const APP_VERSION = 'v48';
+const APP_VERSION = 'v49';
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -1012,7 +1019,7 @@ VIEWS.records = async (args, q) => {
     sb.from('attendance').select('session_date, status').eq('student_id', sid).gte('session_date', from).lte('session_date', to),
     sb.from('lesson_payments').select('session_date, paid').eq('student_id', sid).gte('session_date', from).lte('session_date', to),
     sb.from('student_records').select('session_date, homework, note').eq('student_id', sid).gte('session_date', from).lte('session_date', to),
-    sb.from('scores').select('score, exams(title, exam_date, max_score)').eq('student_id', sid),
+    sb.from('scores').select('exam_id, score, exams(title, exam_date, max_score)').eq('student_id', sid),
   ]);
   const att = check(attR), pay = check(payR), rec = check(recR), sc = check(scR);
   const days = {};
@@ -1037,6 +1044,30 @@ VIEWS.records = async (args, q) => {
         <button class="danger" type="button" data-act="deleteStudent" data-sid="${esc(sid)}" data-gid="${esc(gid)}" data-name="${esc(st.full_name)}">🗑️ امسح الطالب نهائياً</button></div>
     </form></section>`;
   const stLabel = { present: 'حاضر', absent: 'غايب', late: 'متأخر' };
+  const sessionForm = (x) => `<details class="sess-edit"><summary><b>${esc(x ? x.date : 'حصة جديدة')}</b>
+      <span class="muted">${esc(x && x.status ? stLabel[x.status] : '—')}</span></summary>
+      <form data-form="editSession" ${x ? `data-date="${esc(x.date)}"` : ''} data-sid="${esc(sid)}" class="record">
+        ${x ? '' : '<div class="field wide"><span>تاريخ الحصة</span><input name="date" type="date" required></div>'}
+        <div class="field"><span>الحضور</span><select name="status"><option value="">—</option>
+          ${Object.entries(stLabel).map(([k, v]) => `<option value="${k}" ${x && x.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="field"><span>الدفع</span><select name="paid"><option value="">—</option>
+          <option value="yes" ${x && x.paid === true ? 'selected' : ''}>دفع</option><option value="no" ${x && x.paid === false ? 'selected' : ''}>ما دفعش</option></select></div>
+        <div class="field"><span>الواجب</span><select name="homework"><option value="">—</option>
+          <option value="yes" ${x && x.homework === true ? 'selected' : ''}>عمل</option><option value="no" ${x && x.homework === false ? 'selected' : ''}>ما عملش</option></select></div>
+        <div class="field wide"><span>ملاحظة</span><textarea name="note" rows="2">${esc(x && x.note ? x.note : '')}</textarea></div>
+        <div class="actions-row wide"><button class="btn" type="submit">حفظ الحصة</button></div>
+      </form></details>`;
+  const scoreRows = sc.slice().sort((a, b) => (b.exams?.exam_date || '').localeCompare(a.exams?.exam_date || ''));
+  const editSessionsBox = `<section class="card"><h2>✏️ تعديل الحصص</h2>
+    ${sessions.map(sessionForm).join('')}
+    <h3>حصة جديدة</h3>${sessionForm(null)}
+  </section>
+  <section class="card"><h2>✏️ تعديل الدرجات</h2>
+    ${scoreRows.length ? scoreRows.map(x => `<form data-form="editScore" data-sid="${esc(sid)}" data-exam="${esc(x.exam_id)}" class="score-edit">
+      <span><b>${esc(x.exams?.title || '')}</b> <span class="muted">${esc(x.exams?.exam_date || '')}</span></span>
+      <span class="score-input"><input name="score" type="number" step="0.5" min="0" value="${esc(x.score)}"> من ${esc(x.exams?.max_score)}</span>
+      <button class="btn small" type="submit">حفظ</button></form>`).join('') : '<p class="muted">مفيش درجات للطالب ده</p>'}
+  </section>`;
   const exams = sc.filter(x => x.exams && x.exams.exam_date >= from && x.exams.exam_date <= to)
     .sort((a, b) => a.exams.exam_date.localeCompare(b.exams.exam_date));
 
@@ -1046,6 +1077,7 @@ VIEWS.records = async (args, q) => {
     <div class="actions-inline"><button class="ghost small" type="button" data-act="undoStep" data-sid="${esc(sid)}">↩️ ارجع خطوة</button>
     <a href="#/records/${gid}" class="ghost small">رجوع</a></div></header>
   ${editBox}
+  ${editSessionsBox}
   <div class="month-bar">
     <a class="ghost small" href="#/records/${gid}/${sid}?m=${monthShift(m, -1)}">← الشهر اللي قبله</a>
     <b>${m}</b>
@@ -2426,6 +2458,28 @@ ACT.deleteStudent = async (el) => {
   if (error) return fail(error);
   toast('اتمسح الطالب');
   location.hash = `#/records/${el.dataset.gid}`;
+};
+
+FORM.editSession = async (f) => {
+  const date = f.dataset.date || f.date?.value;
+  if (!date) return toast('اختار تاريخ الحصة');
+  const sid = f.dataset.sid;
+  const v = Object.fromEntries(new FormData(f));
+  const jobs = [];
+  if (v.status) jobs.push(upsertBy('attendance', { student_id: sid, session_date: date }, { status: v.status }));
+  if (v.paid) jobs.push(upsertBy('lesson_payments', { student_id: sid, session_date: date }, { paid: v.paid === 'yes' }));
+  if (v.homework || v.note !== undefined) jobs.push(upsertBy('student_records', { student_id: sid, session_date: date }, {
+    homework: v.homework ? v.homework === 'yes' : null, note: (v.note || '').trim() || null,
+  }));
+  try { await Promise.all(jobs); toast('اتحفظت الحصة'); route(); } catch (e) { fail(e); }
+};
+FORM.editScore = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  if (v.score === '') return toast('اكتب الدرجة');
+  try {
+    await upsertBy('scores', { student_id: f.dataset.sid, exam_id: f.dataset.exam }, { score: Number(v.score) });
+    toast('اتحفظت الدرجة'); route();
+  } catch (e) { fail(e); }
 };
 
 /* ---------- wiring ---------- */
