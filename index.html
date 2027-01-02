@@ -650,7 +650,7 @@ const NAV = [
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
-const APP_VERSION = 'v54';
+const APP_VERSION = 'v55';
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -2697,7 +2697,12 @@ FORM.genExam = async (f) => {
     r.readAsDataURL(file);
   });
   const { data, error } = await sb.functions.invoke('ai-assistant', { body: { generate: { image, mime: file.type, specs } } });
-  if (error || data?.error) { out.innerHTML = `<p class="muted">${esc(data?.error || 'حصلت مشكلة، جرّب تاني')}</p>`; return; }
+  if (error || data?.error) {
+    let msg = data?.error;
+    if (!msg && error?.context) { try { msg = (await error.context.json()).error; } catch { msg = null; } }
+    out.innerHTML = `<p class="muted">${esc(msg || 'حصلت مشكلة، جرّب تاني')}</p>`;
+    return;
+  }
   const qs = data.questions || [];
   window.GEN_Q = qs;
   if (!qs.length) { out.innerHTML = '<p class="muted">مطلعش أسئلة من الصورة، جرّب صورة أوضح أو مواصفات تانية</p>'; return; }
