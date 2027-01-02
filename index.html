@@ -542,6 +542,7 @@ html, body { overflow-x: hidden; max-width: 100%; }
   .sidebar nav .lang-btn { flex: 0 0 auto; width: auto; margin: 0; padding: 6px 10px; font-size: 11px; }
   .main { padding-bottom: 96px !important; }
 }
+.danger { background: #fde8e8; color: #9b1c1c; border: 1px solid #f5b5b5; border-radius: 10px; padding: 10px 14px; font: inherit; cursor: pointer; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -623,7 +624,7 @@ const NAV = [
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
-const APP_VERSION = 'v47';
+const APP_VERSION = 'v48';
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -977,7 +978,8 @@ function monthShift(m, delta) {
 const GRADE_ORDER = ['رابعة', 'خامسة', 'سادسة', 'أولى', 'تانية', 'تالتة'];
 VIEWS.records = async (args, q) => {
   const [gid, sid] = args;
-  const students = check(await sb.from('students').select('id, full_name, code, parent_phone, grade_level_id, group_id').order('full_name'));
+  const students = check(await sb.from('students').select('id, full_name, code, phone, parent_phone, grade_level_id, group_id').order('full_name'));
+  const groupsAll = check(await sb.from('student_groups').select('id, name, grade_level_id').order('name'));
   const gradeName = id => GRADES.find(g => g.id === Number(id))?.name || '';
 
   if (!gid) {
@@ -996,7 +998,7 @@ VIEWS.records = async (args, q) => {
       <a href="#/records" class="ghost small">رجوع</a></header>
     <section class="card">${list.length ? list.map(st => `<a class="row link" href="#/records/${gid}/${st.id}">
         <b>${esc(st.full_name)} <span class="muted">#${esc(st.code)}</span></b>
-        <span class="muted">${esc(st.parent_phone || '—')}</span></a>`).join('') : '<p class="muted">مفيش طلبة في الصف ده</p>'}
+        <span class="muted">${esc(groupsAll.find(g => g.id === st.group_id)?.name || 'بدون فريق')} · ${esc(st.parent_phone || '—')}</span></a>`).join('') : '<p class="muted">مفيش طلبة في الصف ده</p>'}
     </section>`;
   }
 
@@ -1024,6 +1026,16 @@ VIEWS.records = async (args, q) => {
   const attended = counts.present + counts.late;
   const unpaid = sessions.filter(x => x.paid === false).length;
   const mark = (v, yes, no) => v === true ? `✅ ${yes}` : v === false ? `❌ ${no}` : '—';
+  const editBox = `<section class="card"><h2>✏️ تعديل الطالب</h2>
+    <form data-form="recEditStudent" data-sid="${esc(sid)}" data-gid="${esc(gid)}" class="form-grid">
+      <label>الاسم<input name="full_name" required value="${esc(st.full_name)}"></label>
+      <label>موبايل الطالب<input name="phone" inputmode="tel" value="${esc(st.phone || '')}"></label>
+      <label>موبايل ولي الأمر<input name="parent_phone" inputmode="tel" value="${esc(st.parent_phone || '')}"></label>
+      <label>الصف<select name="grade" id="recGrade">${GRADES.map(g => `<option value="${g.id}" ${g.id === st.grade_level_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+      <label>الفريق<select name="group"><option value="">بدون فريق</option>${groupsAll.filter(g => g.grade_level_id === st.grade_level_id).map(g => `<option value="${esc(g.id)}" ${g.id === st.group_id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+      <div class="actions-row"><button class="btn" type="submit">حفظ التعديل</button>
+        <button class="danger" type="button" data-act="deleteStudent" data-sid="${esc(sid)}" data-gid="${esc(gid)}" data-name="${esc(st.full_name)}">🗑️ امسح الطالب نهائياً</button></div>
+    </form></section>`;
   const stLabel = { present: 'حاضر', absent: 'غايب', late: 'متأخر' };
   const exams = sc.filter(x => x.exams && x.exams.exam_date >= from && x.exams.exam_date <= to)
     .sort((a, b) => a.exams.exam_date.localeCompare(b.exams.exam_date));
@@ -1033,6 +1045,7 @@ VIEWS.records = async (args, q) => {
     <span class="muted">#${esc(st.code)} · ${esc(gradeName(gid))} · ${esc(st.parent_phone || '—')}</span></div>
     <div class="actions-inline"><button class="ghost small" type="button" data-act="undoStep" data-sid="${esc(sid)}">↩️ ارجع خطوة</button>
     <a href="#/records/${gid}" class="ghost small">رجوع</a></div></header>
+  ${editBox}
   <div class="month-bar">
     <a class="ghost small" href="#/records/${gid}/${sid}?m=${monthShift(m, -1)}">← الشهر اللي قبله</a>
     <b>${m}</b>
@@ -2396,6 +2409,23 @@ CHANGE.loadSession = async (el) => {
   f.querySelectorAll('input[name=homework]').forEach(x => x.checked = hw !== undefined && hw !== null && x.value === (hw ? 'yes' : 'no'));
   f.note.value = r.data?.note || '';
   toast('اتحمّلت بيانات الحصة دي');
+};
+
+FORM.recEditStudent = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  const grade = Number(v.grade);
+  check(await sb.from('students').update({
+    full_name: v.full_name.trim(), phone: v.phone.trim() || null, parent_phone: v.parent_phone.trim() || null,
+    grade_level_id: grade, group_id: v.group || null,
+  }).eq('id', f.dataset.sid));
+  toast('اتحفظ التعديل'); route();
+};
+ACT.deleteStudent = async (el) => {
+  if (!confirm(`تمسح ${el.dataset.name} نهائياً؟ الحضور والدرجات بتاعته هتتمسح كمان، ومش هيرجع.`)) return;
+  const { error } = await sb.from('students').delete().eq('id', el.dataset.sid);
+  if (error) return fail(error);
+  toast('اتمسح الطالب');
+  location.hash = `#/records/${el.dataset.gid}`;
 };
 
 /* ---------- wiring ---------- */
