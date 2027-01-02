@@ -515,6 +515,10 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .ai-reply { white-space: pre-wrap; background: #f2f7fb; border-radius: 10px; padding: 12px; margin-top: 10px; }
 .ai-draft { border: 1px dashed #7bbde8; border-radius: 10px; padding: 10px; margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .ai-draft textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid #bdd8e9; border-radius: 8px; box-sizing: border-box; }
+
+/* ===== تنفيذ أوامر الذكاء الاصطناعي ===== */
+.ai-actions { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ai-action { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid #bdd8e9; border-radius: 10px; flex-wrap: wrap; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -596,6 +600,7 @@ const NAV = [
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
+const APP_VERSION = 'v46';
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -708,7 +713,8 @@ async function route() {
   document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
   const link = ([k, label, icon]) => `<a href="#/${k}" class="${k === page ? 'active' : ''}"><span class="ico">${icon}</span><span>${T(label, NAV_EN[k])}</span></a>`;
   const TOP = ['dashboard', 'records', 'examfiles', 'gradereports', 'parentcontact'];
-  const more = NAV.filter(n => !TOP.includes(n[0]));
+  const HIDDEN = ['grades', 'students', 'attendance', 'exams', 'scores', 'schedule', 'messages', 'reports'];
+  const more = NAV.filter(n => !TOP.includes(n[0]) && !HIDDEN.includes(n[0]));
   $('#nav').innerHTML = me.role === 'teacher'
     ? NAV.filter(n => TOP.includes(n[0])).map(link).join('') + `<details class="more"${more.some(n => n[0] === page) ? ' open' : ''}>
         <summary><span class="ico">⋮</span><span>${T('المزيد', 'More')}</span></summary>${more.map(link).join('')}</details>
@@ -857,6 +863,7 @@ VIEWS.day = async (args) => {
         <button class="ghost small" type="button" data-act="toggleBox" data-target="edit-${esc(st.id)}">✏️ تعديل البيانات</button>
         <button class="ghost small" type="button" data-act="toggleBox" data-target="move-${esc(st.id)}">↔️ نقل لفريق تاني</button>
         <button class="ghost small" type="button" data-act="voiceRecord">🎙️ اتكلم وأنا أسجل</button>
+        <button class="ghost small" type="button" data-act="deleteSession">🗑️ امسح تسجيل اليوم ده</button>
         <button class="ghost small" type="button" data-act="parentLink" data-name="${esc(st.full_name)}" data-token="${esc(st.parent_token || '')}" data-phone="${esc(st.parent_phone || '')}">🔗 لينك ولي الأمر</button>
       </div>
       <form id="edit-${esc(st.id)}" hidden data-form="editStudent" data-sid="${esc(st.id)}" data-grade="${esc(st.grade_level_id)}" class="record">
@@ -911,8 +918,8 @@ VIEWS.day = async (args) => {
   <section class="card bulk">
     <label>تاريخ الحصة<input type="date" data-change="sessionDate" value="${SESSION_DATE}"></label>
     <div class="actions-row">
-      <button class="btn" type="button" data-act="allPresent" data-ids="${esc(ids)}">✅ كل المجموعة حضرت</button>
-      <button class="btn" type="button" data-act="allPaid" data-ids="${esc(ids)}">💰 كل المجموعة دفعت</button>
+      <button class="btn" type="button" data-act="allPresent" data-ids="${esc(ids)}">كل المجموعة حضرت</button>
+      <button class="btn" type="button" data-act="allPaid" data-ids="${esc(ids)}">كل المجموعة دفعت</button>
     </div>
     <p class="muted">بيسجل الكل بالتاريخ اللي فوق، وبعدين تعدّل اللي غاب أو ما دفعش من كارته.</p>
   </section>
@@ -1742,6 +1749,16 @@ VIEWS.settings = async (args) => {
   if (args[0] === 'users') return args[1] ? accountStudentView(args[1]) : usersView();
   return `
   <header class="page-head"><h1>الإعدادات</h1></header>
+  <section class="card"><h2>👤 اسمك في البرنامج</h2>
+    <form data-form="teacherName" class="form-grid">
+      <label>الاسم<input name="name" required value="${esc(me.full_name || '')}"></label>
+      <div class="actions"><button class="btn" type="submit">حفظ الاسم</button></div>
+    </form>
+  </section>
+  <section class="card"><h2>🔄 تحديث البرنامج</h2>
+    <p class="muted">النسخة الحالية: ${APP_VERSION}. لو فيه تحديث جديد على GitHub، دوس تحديث علشان تشوفه.</p>
+    <button class="btn" type="button" data-act="checkUpdate">تحديث</button>
+  </section>
   <section class="card"><h2>💾 نسخة احتياطية</h2>
     <p class="muted">بتنزّل ملف JSON فيه كل البيانات (الطلبة والحضور والدرجات والمدفوعات والمواعيد).</p>
     <button class="btn" type="button" data-act="backupAll">تنزيل النسخة الاحتياطية</button>
@@ -2274,6 +2291,11 @@ ACT.askAI = async () => {
   });
   out.innerHTML = `
     <div class="ai-reply">${esc(data.reply || '')}</div>
+    ${(data.actions || []).length ? `<div class="ai-actions"><b>طلبات تنفيذ (محتاجة تأكيدك):</b>
+      ${(data.actions || []).map((a, i) => { window.AI_ACTIONS = window.AI_ACTIONS || []; window.AI_ACTIONS[i] = a; return `<div class="ai-action">
+        <span>${esc(a.label || a.type)} · ${esc(a.date || '')}</span>
+        <button class="btn small" type="button" data-act="runAction" data-i="${i}">✅ نفّذ</button></div>`; }).join('')}
+    </div>` : ''}
     ${drafts.map((d, i) => `<div class="ai-draft">
       <b>${esc(d.st ? d.st.full_name : 'طالب #' + d.student_code)}</b>
       <textarea rows="3" id="draft-${i}">${esc(d.text)}</textarea>
@@ -2287,6 +2309,41 @@ ACT.sendDraft = async (el) => {
   if (phone.startsWith('0')) phone = '20' + phone.slice(1);
   await logContact(el.dataset.sid, text);
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+};
+
+ACT.runAction = async (el) => {
+  const a = (window.AI_ACTIONS || [])[Number(el.dataset.i)];
+  if (!a) return toast('الأمر اتمسح، اسأل تاني');
+  if (!confirm('تنفذ: ' + (a.label || a.type) + ' ؟')) return;
+  el.disabled = true;
+  const { data, error } = await sb.functions.invoke('ai-assistant', { body: { execute: a } });
+  if (error || data?.error) { el.disabled = false; return toast(data?.error || 'ما اتنفذش، جرب تاني'); }
+  el.textContent = '✔ اتنفذ';
+  toast('اتنفذ الأمر');
+  route();
+};
+ACT.deleteSession = async (el) => {
+  const date = el.closest('details').querySelector('input[name=date]').value;
+  const sid = el.closest('details').querySelector('form[data-form="studentRecord"]').dataset.sid;
+  if (!date) return toast('اختار تاريخ الحصة');
+  if (!confirm(`تمسح كل تسجيل الحصة بتاريخ ${date} للطالب ده؟`)) return;
+  try {
+    await Promise.all([
+      sb.from('attendance').delete().eq('student_id', sid).eq('session_date', date),
+      sb.from('lesson_payments').delete().eq('student_id', sid).eq('session_date', date),
+      sb.from('student_records').delete().eq('student_id', sid).eq('session_date', date),
+    ]);
+    toast('اتمسح تسجيل الحصة'); route();
+  } catch (e) { fail(e); }
+};
+FORM.teacherName = async (f) => {
+  const name = new FormData(f).get('name').trim();
+  check(await sb.from('profiles').update({ full_name: name }).eq('id', me.id));
+  me.full_name = name;
+  toast('اتغير الاسم'); route();
+};
+ACT.checkUpdate = () => {
+  location.href = location.pathname + '?v=' + Date.now();
 };
 
 /* ---------- wiring ---------- */
