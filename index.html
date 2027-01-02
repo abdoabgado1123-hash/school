@@ -550,6 +550,14 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .score-input { display: flex; align-items: center; gap: 6px; }
 .score-input input { width: 90px; padding: 8px; border: 1px solid #bdd8e9; border-radius: 8px; font: inherit; }
 .card h3 { margin: 14px 0 8px; color: #0a4174; font-size: 16px; }
+
+/* ===== سجل الطلاب: تنبيهات وترتيب بالمجموعات ===== */
+.group-title { margin: 16px 0 8px; color: #0a4174; font-size: 16px; border-bottom: 2px solid #bdd8e9; padding-bottom: 4px; }
+.group-title:first-child { margin-top: 0; }
+.flag-red { border-inline-start: 5px solid #c0392b !important; background: #fdf2f2; }
+.flag-amber { border-inline-start: 5px solid #e0a020 !important; background: #fff9ec; }
+.flag-text { font-size: 13px; font-weight: 700; color: #9b1c1c; }
+.flag-amber .flag-text { color: #8a5a00; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -631,7 +639,7 @@ const NAV = [
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
-const APP_VERSION = 'v50';
+const APP_VERSION = 'v51';
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -1000,13 +1008,54 @@ VIEWS.records = async (args, q) => {
 
   if (!sid) {
     const list = students.filter(st => st.grade_level_id === Number(gid));
-    return `
-    <header class="page-head"><div><h1>${esc(gradeName(gid))}</h1><span class="muted">${list.length} طالب</span></div>
-      <a href="#/records" class="ghost small">رجوع</a></header>
-    <section class="card">${list.length ? list.map(st => `<a class="row link" href="#/records/${gid}/${st.id}">
+    const ids = list.map(st => st.id);
+    const [attR2, scR2] = await Promise.all([
+      sb.from('attendance').select('student_id, status').in('student_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
+      sb.from('scores').select('student_id, score, exams(max_score)').in('student_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']),
+    ]);
+    const attList = check(attR2), scList = check(scR2);
+    const info = {};
+    for (const st of list) info[st.id] = { present: 0, absent: 0, total: 0, sum: 0, n: 0 };
+    for (const a of attList) {
+      const x = info[a.student_id]; if (!x) continue;
+      x.total++;
+      if (a.status === 'present' || a.status === 'late') x.present++;
+      if (a.status === 'absent') x.absent++;
+    }
+    for (const s2 of scList) {
+      const x = info[s2.student_id]; const mx = Number(s2.exams?.max_score) || 0;
+      if (!x || !mx) continue;
+      x.sum += (Number(s2.score) / mx) * 100; x.n++;
+    }
+    const gname = id => groupsAll.find(g => g.id === id)?.name;
+    // ترتيب: بالمجموعة، وبعدين بالاسم
+    const sorted = list.slice().sort((p, q) => {
+      const gp = gname(p.group_id) || '~بدون فريق', gq = gname(q.group_id) || '~بدون فريق';
+      return gp.localeCompare(gq) || p.full_name.localeCompare(q.full_name);
+    });
+    const rowHtml = st => {
+      const x = info[st.id];
+      const avg = x.n ? x.sum / x.n : null;
+      const reasons = [];
+      if (x.absent >= 2) reasons.push(`غاب ${x.absent} مرات`);
+      if (avg !== null && avg < 50) reasons.push(`متوسط الدرجات ${Math.round(avg)}%`);
+      if (x.total === 0) reasons.push('ما اتسجلش له حصص');
+      const level = reasons.length >= 2 || x.absent >= 3 ? 'flag-red' : reasons.length ? 'flag-amber' : '';
+      return `<a class="row link ${level}" href="#/records/${gid}/${st.id}">
         <b>${esc(st.full_name)} <span class="muted">#${esc(st.code)}</span></b>
-        <span class="muted">${esc(groupsAll.find(g => g.id === st.group_id)?.name || 'بدون فريق')} · ${esc(st.parent_phone || '—')}</span></a>`).join('') : '<p class="muted">مفيش طلبة في الصف ده</p>'}
-    </section>`;
+        <span class="muted">حضر ${x.present} ${x.present === 1 ? 'حصة' : 'حصص'} من ${x.total}${avg !== null ? ' · متوسط ' + Math.round(avg) + '%' : ''} · ${esc(st.parent_phone || '—')}</span>
+        ${reasons.length ? `<span class="flag-text">⚠️ ${esc(reasons.join(' · '))}</span>` : ''}</a>`;
+    };
+    let body = '', lastGroup = null;
+    for (const st of sorted) {
+      const g = gname(st.group_id) || 'بدون فريق';
+      if (g !== lastGroup) { body += `<h3 class="group-title">${esc(g)}</h3>`; lastGroup = g; }
+      body += rowHtml(st);
+    }
+    return `
+    <header class="page-head"><div><h1>${esc(gradeName(gid))}</h1><span class="muted">${list.length} طالب · مرتبين بالمجموعات</span></div>
+      <a href="#/records" class="ghost small">رجوع</a></header>
+    <section class="card">${body || '<p class="muted">مفيش طلبة في الصف ده</p>'}</section>`;
   }
 
   const st = students.find(x => x.id === sid);
