@@ -558,6 +558,17 @@ html, body { overflow-x: hidden; max-width: 100%; }
 .flag-amber { border-inline-start: 5px solid #e0a020 !important; background: #fff9ec; }
 .flag-text { font-size: 13px; font-weight: 700; color: #9b1c1c; }
 .flag-amber .flag-text { color: #8a5a00; }
+
+/* ===== الامتحان الأونلاين ===== */
+.exam-q { border-bottom: 1px solid #e6f1f8; padding: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.opts { margin: 0; padding-inline-start: 22px; }
+.opts li.right { color: #1f7a3a; font-weight: 700; }
+.choice-row { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid #bdd8e9; border-radius: 10px; cursor: pointer; }
+.choice-row input { width: 20px; height: 20px; margin: 0; flex-shrink: 0; }
+.exam-form { display: flex; flex-direction: column; gap: 10px; }
+.exam-form .btn { align-self: stretch; }
+.choice-row { flex-direction: row !important; align-items: center; }
+.choice-row span { flex: 1; text-align: start; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
@@ -639,7 +650,7 @@ const NAV = [
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
-const APP_VERSION = 'v51';
+const APP_VERSION = 'v53';
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -702,6 +713,7 @@ async function loadGrades() {
 async function boot() {
   // صفحة ولي الأمر: بتفتح من غير تسجيل دخول
   if (location.hash.startsWith('#/p/')) return showParentPage(decodeURIComponent(location.hash.slice(4)));
+  if (location.hash.startsWith('#/e/')) return showExamPage(decodeURIComponent(location.hash.slice(4)));
   const { data } = await sb.auth.getSession();
   if (data.session) await enter(data.session.user.id);
   else showAuth();
@@ -1164,6 +1176,7 @@ VIEWS.examfiles = async () => {
           <input type="file" name="file" required accept=".pdf,.doc,.docx,.png,.jpg,.jpeg">
           <button class="btn small" type="submit">${x.file_path ? 'تغيير الملف' : 'رفع الملف'}</button>
         </form>
+        <a class="ghost small" href="#/onlineexam/${esc(x.id)}">📝 امتحان أونلاين</a>
       </div>`).join('') : '<p class="muted">مفيش امتحانات للصف ده</p>'}
     </section>`;
   }).join('');
@@ -2544,6 +2557,123 @@ ACT.delSessionDate = async (el) => {
     toast('اتمسحت الحصة'); route();
   } catch (e) { fail(e); }
 };
+
+// ---- الامتحان الأونلاين: المدرس ----
+VIEWS.onlineexam = async (args) => {
+  const [eid] = args;
+  const [exR, qR, atR] = await Promise.all([
+    sb.from('exams').select('id, title, max_score').eq('id', eid).single(),
+    sb.from('exam_questions').select('*').eq('exam_id', eid).order('position'),
+    sb.from('exam_attempts').select('token, score, submitted_at, students(full_name, code, parent_phone)').eq('exam_id', eid),
+  ]);
+  const ex = check(exR), qs = check(qR), at = check(atR);
+  const qHtml = qs.map((q, i) => `<div class="exam-q">
+      <div><b>${i + 1}. ${esc(q.question)}</b> <span class="muted">(${esc(q.points)} درجة)</span></div>
+      ${q.kind === 'mcq' ? `<ol class="opts">${(q.options || []).map((o, j) => `<li ${String(j) === q.answer ? 'class="right"' : ''}>${esc(o)}</li>`).join('')}</ol>`
+        : `<div class="muted">الإجابة: ${q.answer === 'true' ? 'صح' : 'غلط'}</div>`}
+      <button class="danger small" type="button" data-act="delQuestion" data-id="${esc(q.id)}">🗑️ امسح السؤال</button>
+    </div>`).join('');
+  const rows = at.map(a => {
+    const link = `${location.origin}${location.pathname}#/e/${a.token}`;
+    const phone = (a.students?.parent_phone || '').replace(/\D/g, '');
+    return [
+      `${esc(a.students?.full_name || '')} <span class="muted">#${esc(a.students?.code || '')}</span>`,
+      a.submitted_at ? `✅ ${esc(a.score)} من ${esc(ex.max_score)}` : '⏳ لسه ما حلش',
+      `<button class="ghost small" type="button" data-act="examLink" data-link="${esc(link)}" data-phone="${esc(phone)}" data-name="${esc(a.students?.full_name || '')}">📲 ابعت اللينك</button>`,
+    ];
+  });
+  return `
+  <header class="page-head"><div><h1>${esc(ex.title)}</h1><span class="muted">امتحان أونلاين · الدرجة ${esc(ex.max_score)}</span></div>
+    <a href="#/examfiles" class="ghost small">رجوع</a></header>
+  <section class="card"><h2>الأسئلة (${qs.length})</h2>
+    ${qHtml || '<p class="muted">لسه مفيش أسئلة</p>'}
+  </section>
+  <section class="card"><h2>➕ سؤال جديد</h2>
+    <form data-form="addQuestion" data-exam="${esc(eid)}" class="form-grid">
+      <label>نوع السؤال<select name="kind"><option value="mcq">اختيار من متعدد</option><option value="tf">صح أو غلط</option></select></label>
+      <label>الدرجة<input name="points" type="number" min="0.5" step="0.5" value="1" required></label>
+      <label class="wide">نص السؤال<input name="question" required></label>
+      <label class="wide">الاختيارات (كل اختيار في سطر، للاختيار من متعدد)<textarea name="options" rows="4"></textarea></label>
+      <label>رقم الإجابة الصح (للاختيار من متعدد: 1 أو 2...)<input name="answer_no" type="number" min="1"></label>
+      <label>الإجابة الصح (للصح أو الغلط)<select name="answer_tf"><option value="true">صح</option><option value="false">غلط</option></select></label>
+      <div class="actions"><button class="btn" type="submit">إضافة السؤال</button></div>
+    </form>
+  </section>
+  <section class="card"><h2>الطلبة</h2>
+    <div class="actions-row"><button class="btn" type="button" data-act="createExamLinks" data-exam="${esc(eid)}">🔗 أنشئ لينكات لكل الطلبة</button></div>
+    <div class="table-wrap">${rows.length ? table(['الطالب', 'النتيجة', 'اللينك'], rows) : '<p class="muted">اضغط أنشئ اللينكات عشان تظهر أسماء الطلبة</p>'}</div>
+  </section>`;
+};
+FORM.addQuestion = async (f) => {
+  const v = Object.fromEntries(new FormData(f));
+  let kind = v.kind, options = [], answer;
+  if (kind === 'mcq') {
+    options = v.options.split('\n').map(x => x.trim()).filter(Boolean);
+    const n = Number(v.answer_no);
+    if (options.length < 2 || !n || n < 1 || n > options.length) return toast('اكتب اختيارين على الأقل، ورقم الإجابة الصح');
+    answer = String(n - 1);
+  } else {
+    answer = v.answer_tf;
+  }
+  const { count } = await sb.from('exam_questions').select('id', { count: 'exact', head: true }).eq('exam_id', f.dataset.exam);
+  check(await sb.from('exam_questions').insert({
+    exam_id: f.dataset.exam, position: (count || 0) + 1, kind, question: v.question.trim(),
+    options, answer, points: Number(v.points) || 1,
+  }));
+  toast('اتضاف السؤال'); route();
+};
+ACT.delQuestion = async (el) => {
+  if (!confirm('تمسح السؤال ده؟')) return;
+  check(await sb.from('exam_questions').delete().eq('id', el.dataset.id));
+  route();
+};
+ACT.createExamLinks = async (el) => {
+  const { data, error } = await sb.rpc('exam_create_links', { p_exam: el.dataset.exam });
+  if (error) return fail(error);
+  toast(`اتجهزت اللينكات (${data} طالب جديد)`); route();
+};
+ACT.examLink = (el) => {
+  let phone = (el.dataset.phone || '').replace(/\D/g, '');
+  const text = `ازيك ولي أمر ${el.dataset.name}، ده لينك امتحان ابنكم، افتحه من الموبايل وحلّه:\n${el.dataset.link}`;
+  if (phone.startsWith('0')) phone = '20' + phone.slice(1);
+  if (!phone) return toast('مفيش رقم ولي أمر، اتنسخ اللينك');
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+};
+
+// ---- الامتحان الأونلاين: الطالب (من غير تسجيل دخول) ----
+async function showExamPage(token) {
+  $('#shell').classList.add('hidden');
+  $('#auth').classList.add('hidden');
+  let box = document.getElementById('examPage');
+  if (!box) { box = document.createElement('div'); box.id = 'examPage'; document.body.appendChild(box); }
+  const { data, error } = await sb.rpc('exam_get', { p_token: token });
+  if (error || !data) { box.innerHTML = '<div class="card parent-card"><h2>اللينك ده مش صحيح</h2></div>'; return; }
+  if (data.submitted) {
+    box.innerHTML = `<div class="parent-wrap"><div class="card parent-card"><h2>${esc(data.title)}</h2>
+      <p>${esc(data.student)}، الدرجة بتاعتك: <b>${esc(data.score)} من ${esc(data.max)}</b></p></div></div>`;
+    return;
+  }
+  box.innerHTML = `<div class="parent-wrap">
+    <header class="parent-head"><div><h1>${esc(data.title)}</h1><span class="muted">${esc(data.student)}</span></div></header>
+    <form id="examForm" class="card parent-card exam-form">
+      ${data.questions.map((q, i) => `<div class="exam-q"><div><b>${i + 1}. ${esc(q.question)}</b></div>
+        ${q.kind === 'mcq' ? q.options.map((o, j) => `<label class="choice-row"><input type="radio" name="${esc(q.id)}" value="${j}" required><span>${esc(o)}</span></label>`).join('')
+          : `<label class="choice-row"><input type="radio" name="${esc(q.id)}" value="true" required><span>✅ صح</span></label>
+             <label class="choice-row"><input type="radio" name="${esc(q.id)}" value="false" required><span>❌ غلط</span></label>`}
+      </div>`).join('')}
+      <button class="btn" type="submit">تسليم الامتحان</button>
+    </form></div>`;
+  $('#examForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const answers = {};
+    data.questions.forEach(q => { answers[q.id] = fd.get(q.id); });
+    const { data: r, error: err } = await sb.rpc('exam_submit', { p_token: token, p_answers: answers });
+    if (err || r?.error) { alert(r?.error || 'حصلت مشكلة، جرب تاني'); return; }
+    box.innerHTML = `<div class="parent-wrap"><div class="card parent-card"><h2>تم التسليم ✅</h2>
+      <p>الدرجة بتاعتك: <b>${esc(r.score)} من ${esc(r.max)}</b></p></div></div>`;
+  });
+}
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', e => {
