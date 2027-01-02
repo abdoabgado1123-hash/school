@@ -631,7 +631,7 @@ const NAV = [
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
-const APP_VERSION = 'v49';
+const APP_VERSION = 'v50';
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -1055,7 +1055,8 @@ VIEWS.records = async (args, q) => {
         <div class="field"><span>الواجب</span><select name="homework"><option value="">—</option>
           <option value="yes" ${x && x.homework === true ? 'selected' : ''}>عمل</option><option value="no" ${x && x.homework === false ? 'selected' : ''}>ما عملش</option></select></div>
         <div class="field wide"><span>ملاحظة</span><textarea name="note" rows="2">${esc(x && x.note ? x.note : '')}</textarea></div>
-        <div class="actions-row wide"><button class="btn" type="submit">حفظ الحصة</button></div>
+        <div class="actions-row wide"><button class="btn" type="submit">حفظ الحصة</button>
+          ${x ? `<button class="danger" type="button" data-act="delSessionDate" data-sid="${esc(sid)}" data-date="${esc(x.date)}">🗑️ امسح الحصة دي</button>` : ''}</div>
       </form></details>`;
   const scoreRows = sc.slice().sort((a, b) => (b.exams?.exam_date || '').localeCompare(a.exams?.exam_date || ''));
   const editSessionsBox = `<section class="card"><h2>✏️ تعديل الحصص</h2>
@@ -2479,6 +2480,19 @@ FORM.editScore = async (f) => {
   try {
     await upsertBy('scores', { student_id: f.dataset.sid, exam_id: f.dataset.exam }, { score: Number(v.score) });
     toast('اتحفظت الدرجة'); route();
+  } catch (e) { fail(e); }
+};
+
+ACT.delSessionDate = async (el) => {
+  const { sid, date } = el.dataset;
+  if (!confirm(`تمسح حصة ${date} كلها (حضور ودفع وواجب وملاحظة)؟`)) return;
+  try {
+    await Promise.all([
+      sb.from('attendance').delete().eq('student_id', sid).eq('session_date', date),
+      sb.from('lesson_payments').delete().eq('student_id', sid).eq('session_date', date),
+      sb.from('student_records').delete().eq('student_id', sid).eq('session_date', date),
+    ]);
+    toast('اتمسحت الحصة'); route();
   } catch (e) { fail(e); }
 };
 
