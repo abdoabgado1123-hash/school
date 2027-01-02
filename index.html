@@ -650,7 +650,7 @@ const NAV = [
 ];
 let LANG = localStorage.getItem('lang') || 'ar';
 let SESSION_DATE = new Date().toLocaleDateString('en-CA');
-const APP_VERSION = 'v53';
+const APP_VERSION = 'v54';
 const T = (ar, en) => (LANG === 'en' ? en : ar);
 const NAV_EN = { parentcontact: 'Parent contact', gradereports: 'Reports', examfiles: 'Exam files', records: 'Student records', dashboard: 'Home', grades: 'Classes', students: 'Students', attendance: 'Attendance', exams: 'Exams', scores: 'Grades', schedule: 'My schedule', messages: 'Parent messages', reports: 'Reports', settings: 'Settings' };
 const DAYS = [[6, 'السبت', 'Saturday'], [0, 'الأحد', 'Sunday'], [1, 'الاثنين', 'Monday'], [2, 'الثلاثاء', 'Tuesday'], [3, 'الأربعاء', 'Wednesday'], [4, 'الخميس', 'Thursday'], [5, 'الجمعة', 'Friday']];
@@ -2588,6 +2588,14 @@ VIEWS.onlineexam = async (args) => {
   <section class="card"><h2>الأسئلة (${qs.length})</h2>
     ${qHtml || '<p class="muted">لسه مفيش أسئلة</p>'}
   </section>
+  <section class="card"><h2>🤖 اعمل الأسئلة من صورة</h2>
+    <form data-form="genExam" data-exam="${esc(eid)}" class="form-grid">
+      <label class="wide">صورة صفحة الكتاب<input type="file" name="file" accept="image/*" required></label>
+      <label class="wide">المواصفات (مثلاً: 10 أسئلة، 5 اختيار من متعدد و5 صح وغلط، درجة لكل سؤال، من الدرس الأول)<textarea name="specs" rows="3" required></textarea></label>
+      <div class="actions"><button class="btn" type="submit">اعمل الأسئلة</button></div>
+    </form>
+    <div id="genOut"></div>
+  </section>
   <section class="card"><h2>➕ سؤال جديد</h2>
     <form data-form="addQuestion" data-exam="${esc(eid)}" class="form-grid">
       <label>نوع السؤال<select name="kind"><option value="mcq">اختيار من متعدد</option><option value="tf">صح أو غلط</option></select></label>
@@ -2674,6 +2682,46 @@ async function showExamPage(token) {
       <p>الدرجة بتاعتك: <b>${esc(r.score)} من ${esc(r.max)}</b></p></div></div>`;
   });
 }
+
+FORM.genExam = async (f) => {
+  const file = f.file.files[0];
+  const specs = f.specs.value.trim();
+  if (!file) return toast('اختار صورة الأول');
+  if (file.size > 5 * 1024 * 1024) return toast('الصورة كبيرة، صوّر الصفحة بحجم أصغر');
+  const out = $('#genOut');
+  out.innerHTML = '<p class="muted">بيقرا الصفحة ويعمل الأسئلة... استنى شوية</p>';
+  const image = await new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1]);
+    r.onerror = () => rej(new Error('ما قدرناش نقرأ الصورة'));
+    r.readAsDataURL(file);
+  });
+  const { data, error } = await sb.functions.invoke('ai-assistant', { body: { generate: { image, mime: file.type, specs } } });
+  if (error || data?.error) { out.innerHTML = `<p class="muted">${esc(data?.error || 'حصلت مشكلة، جرّب تاني')}</p>`; return; }
+  const qs = data.questions || [];
+  window.GEN_Q = qs;
+  if (!qs.length) { out.innerHTML = '<p class="muted">مطلعش أسئلة من الصورة، جرّب صورة أوضح أو مواصفات تانية</p>'; return; }
+  out.innerHTML = `<h3>مراجعة الأسئلة (${qs.length})</h3>
+    <p class="muted">راجعهم كويس قبل الحفظ، ممكن تكون فيه غلطات.</p>
+    ${qs.map((q, i) => `<div class="exam-q"><div><b>${i + 1}. ${esc(q.question)}</b> <span class="muted">(${esc(q.points)} درجة)</span></div>
+      ${q.kind === 'mcq' ? `<ol class="opts">${q.options.map((o, j) => `<li ${String(j) === q.answer ? 'class="right"' : ''}>${esc(o)}</li>`).join('')}</ol>`
+        : `<div class="muted">الإجابة: ${q.answer === 'true' ? 'صح' : 'غلط'}</div>`}</div>`).join('')}
+    <div class="actions-row"><button class="btn" type="button" data-act="saveGenQuestions" data-exam="${esc(f.dataset.exam)}">✅ احفظ الأسئلة دي</button></div>`;
+};
+ACT.saveGenQuestions = async (el) => {
+  const qs = window.GEN_Q || [];
+  if (!qs.length) return toast('مفيش أسئلة تتحفظ');
+  const { count } = await sb.from('exam_questions').select('id', { count: 'exact', head: true }).eq('exam_id', el.dataset.exam);
+  let pos = count || 0;
+  const rows = qs.map(q => ({
+    exam_id: el.dataset.exam, position: ++pos, kind: q.kind, question: q.question,
+    options: q.options, answer: q.answer, points: q.points,
+  }));
+  const { error } = await sb.from('exam_questions').insert(rows);
+  if (error) return fail(error);
+  window.GEN_Q = [];
+  toast(`اتحفظ ${rows.length} سؤال`); route();
+};
 
 /* ---------- wiring ---------- */
 document.addEventListener('click', e => {
